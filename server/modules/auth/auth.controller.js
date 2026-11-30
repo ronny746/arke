@@ -2,6 +2,18 @@ const AuthService = require('./auth.service');
 const { successResponse, errorResponse } = require('../../common/responses');
 const { sendMobileOTP } = require('../../services/sms.service');
 const OtpModel = require('../../models/otp.model');
+
+// Real OTP only: there is no master code. Only for a local/dev setup can one
+// be switched on with MASTER_OTP_ENABLED=true (never in production).
+const masterOtpAllowed = () => process.env.NODE_ENV !== 'production' && process.env.MASTER_OTP_ENABLED === 'true';
+const isMasterCode = (role, otp) => masterOtpAllowed()
+  && String(role).toLowerCase() !== 'student' && String(otp).trim() === '123456';
+// OTPs are printed to the server log only outside production.
+const logOtp = (label, to, otp) => {
+  if (process.env.NODE_ENV === 'production') return;
+  console.log('[dev] %s OTP for %s: %s', label, to, otp);
+};
+exports._isMasterCode = isMasterCode;
 const User = require('../users/users.model');
 const jwt = require('jsonwebtoken');
 
@@ -70,8 +82,7 @@ exports.requestOtp = async (req, res, next) => {
         // Save generated OTP to database
         await OtpModel.create({ phone: cleanPhone, otp });
 
-        // Always log OTP to server terminal for instant development / testing
-        console.log('\n\n=========================================\n🔥 MOBILE OTP FOR %s IS: %s 🔥\n=========================================\n\n', cleanPhone, otp);
+        logOtp('Mobile', cleanPhone, otp);
 
         return successResponse(res, "OTP sent successfully to mobile number", { phone: cleanPhone });
     } catch (err) {
@@ -102,9 +113,8 @@ exports.verifyOtp = async (req, res, next) => {
         // gone; Roll No + password login (an admin setting) replaces it.
         const isRollNoBypass = false;
 
-        // 123456 stays as a master code for parent/teacher testing only.
-        // Students must always enter the OTP that was actually sent.
-        const isMasterOtp = String(requestedRole).toLowerCase() !== 'student' && String(otp).trim() === '123456';
+        // Everyone must enter the OTP that was actually sent (no master code).
+        const isMasterOtp = isMasterCode(requestedRole, otp);
         if (!isRollNoBypass && !isMasterOtp) {
             // Find the OTP in DB
             const otpRecord = await OtpModel.findOne({ phone: cleanPhone, otp: otp });
@@ -261,19 +271,15 @@ exports.requestEmailOtp = async (req, res, next) => {
 
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
         
-        // Save OTP to database first so user can login via terminal even if email fails
-        await OtpModel.create({ email: email.toLowerCase(), otp });
- 
-                // Always log the OTP to server console to aid testing (regardless of email delivery)
-                console.log('\n\n=========================================\n🔥 EMAIL OTP FOR %s IS: %s 🔥\n=========================================\n\n', email.toLowerCase(), otp);
         const result = await sendEmailOTP(email, otp);
-
-        if (result.success) {
-            return successResponse(res, "OTP sent successfully to email");
-        } else {
-            // Send 200 OK anyway for testing, but include a warning message
-            return successResponse(res, "OTP generated (Check terminal). Email failed to send due to App Password issue.");
+        if (!result.success) {
+            // Say so plainly instead of pretending it was sent.
+            console.error('[email OTP] not sent to %s: %s', email.toLowerCase(), result.message);
+            return errorResponse(res, "Could not send the OTP email right now. Please try again in a few minutes or contact support.", null, 503);
         }
+        await OtpModel.create({ email: email.toLowerCase(), otp });
+        logOtp('Email', email.toLowerCase(), otp);
+        return successResponse(res, "OTP sent successfully to email");
     } catch (err) {
         next(err);
     }
@@ -294,8 +300,8 @@ exports.verifyEmailOtp = async (req, res, next) => {
             return errorResponse(res, "Invalid user credentials", null, 401);
         }
 
-        // No master code for student accounts (see verifyOtp).
-        const isMasterOtp = String(user.role).toLowerCase() !== 'student' && String(otp).trim() === '123456';
+        // Everyone must enter the OTP that was actually emailed (no master code).
+        const isMasterOtp = isMasterCode(user.role, otp);
         let validOtp = null;
         if (!isMasterOtp) {
             validOtp = await OtpModel.findOne({ email: email.toLowerCase(), otp });
