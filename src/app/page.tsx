@@ -14,6 +14,7 @@ import { useState, useEffect, useRef } from "react";
 import { LoginModal } from "@/components/LoginModal";
 import { BannerCarousel } from "@/components/BannerCarousel";
 import { HeroBannerSlider } from "@/components/HeroBannerSlider";
+import { AllMentors } from "@/components/AllMentors";
 import { CounsellingBanner } from "@/components/CounsellingBanner";
 import ArkeLogo from "@/components/ArkeLogo";
 
@@ -37,14 +38,11 @@ const IIT_TOP_RANKERS = [
   { name: "Yash Jain", exp: "AIR 27 (IIT-B)", image: "/arke/yash jain.jpeg" },
   { name: "Aryan Gupta", exp: "AIR 29 (IIT-B)", image: "/arke/aryan gupta.jpeg" },
   { name: "Sankalp", exp: "AIR 30 (IIT-B)", image: "/arke/sankalp.jpeg" },
-  { name: "Aankan Sarkar", exp: "AIR 67 (IIT-B)", image: "/arke/aankan sarkar.jpeg" },
+  { name: "Ankan Sarkar", exp: "AIR 67 (IIT-B)", image: "/arke/aankan sarkar.jpeg" },
 ];
 
-const OTHER_FACULTY = [
-  { name: "Kartikey Mittal", exp: "IIT Bombay Alumnus", image: "/arke/kartikey mittal.jpeg" },
-  { name: "Abhishek Kumar Singh", exp: "Senior NEET Specialist", image: "/arke/abhishek kumar singh.jpeg" },
-  { name: "Utkarsh Daga", exp: "IIT Kharagpur Alumnus", image: "/arke/utkarsh daga .jpeg" },
-];
+// Featured above; the full list (src/data/mentors.ts) leaves them out.
+const FEATURED_MENTOR_NAMES = [TITAN_HERO, ...IIM_MENTORS, ...IIT_TOP_RANKERS].map((m) => m.name);
 
 // ─── FAQ Data ─────────────────────────────────────────────────────────────────
 const FAQS = [
@@ -667,25 +665,8 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* 4. Mentors Section */}
-          <div className="flex flex-col items-center">
-            <div className="bg-[#1B2952] text-white px-4 sm:px-7 py-0.5 sm:py-1.5 rounded-full text-[9px] sm:text-xs font-black tracking-widest uppercase mb-3 sm:mb-6 shadow-md">
-              Mentors
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-5 max-w-2xl w-full">
-              {OTHER_FACULTY.map((m, i) => (
-                <div key={i} className="bg-white border border-slate-200 hover:border-amber-400 rounded-xl p-2 sm:p-3.5 shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center min-w-0 w-full overflow-hidden">
-                  <div className="relative w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden mb-1.5 sm:mb-2.5 border border-slate-200 shadow-sm shrink-0">
-                    <Image src={m.image} alt={m.name} fill className="object-cover" />
-                  </div>
-                  <h4 className="font-bold text-xs sm:text-sm text-gray-900 leading-snug w-full truncate">{m.name}</h4>
-                  <p className="text-[9px] sm:text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 sm:px-2 py-0.5 rounded-full mt-1 border border-emerald-200/50 leading-tight max-w-full truncate">
-                    {m.exp}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* 4. All mentors, by institute */}
+          <AllMentors exclude={FEATURED_MENTOR_NAMES} />
         </div>
       </section>
 
