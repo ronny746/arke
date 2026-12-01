@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, ExternalLink, Image as ImageIcon } from 'lucide-react';
 
@@ -19,13 +19,19 @@ interface BannerCarouselProps {
   aspectRatio?: string; // default "aspect-[16/9]"
   maxHeight?: string; // default "max-h-[220px] sm:max-h-[280px] md:max-h-[320px]"
   autoPlayInterval?: number; // in ms, default 5000
+  match?: (banner: Banner) => boolean; // show only these banners (e.g. one course)
+  fallback?: ReactNode; // shown when there is no banner to show
+  showOverlay?: boolean; // title / "Learn More" strip over the image, default true
 }
 
 export function BannerCarousel({ 
   className = '', 
   aspectRatio = 'aspect-[16/9]', 
   maxHeight = 'max-h-[220px] sm:max-h-[280px] md:max-h-[320px]',
-  autoPlayInterval = 5000 
+  autoPlayInterval = 5000,
+  match,
+  fallback = null,
+  showOverlay = true,
 }: BannerCarouselProps) {
   const router = useRouter();
   const [banners, setBanners] = useState<Banner[]>([]);
@@ -37,13 +43,14 @@ export function BannerCarousel({
       const res = await fetch('/api/v1/public/banners');
       const data = await res.json();
       if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-        setBanners(data.data.filter((b: Banner) => b.isActive !== false));
+        setBanners(data.data.filter((b: Banner) => b.isActive !== false && (!match || match(b))));
       }
     } catch {
       // Ignore network errors
     } finally {
       setLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -77,7 +84,7 @@ export function BannerCarousel({
   }
 
   if (banners.length === 0) {
-    return null; // Gracefully hide if no banners exist
+    return <>{fallback}</>; // Gracefully hide (or show the fallback) if no banners exist
   }
 
   const currentBanner = banners[currentIndex];
@@ -89,7 +96,20 @@ export function BannerCarousel({
 
     if (rawUrl.startsWith('/')) {
       router.push(rawUrl);
-    } else if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+      return;
+    }
+    // A link to this same site opens in the same tab.
+    try {
+      const url = new URL(rawUrl);
+      const here = window.location.hostname.replace(/^www\./, '');
+      if (url.hostname.replace(/^www\./, '') === here) {
+        router.push(`${url.pathname}${url.search}${url.hash}`);
+        return;
+      }
+    } catch {
+      // not an absolute URL; handled below
+    }
+    if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
       window.open(rawUrl, '_blank', 'noopener,noreferrer');
     } else {
       window.open(`https://${rawUrl}`, '_blank', 'noopener,noreferrer');
@@ -119,7 +139,7 @@ export function BannerCarousel({
         </AnimatePresence>
 
         {/* Title & Link Overlay */}
-        {(currentBanner.title || currentBanner.linkUrl) && (
+        {showOverlay && (currentBanner.title || currentBanner.linkUrl) && (
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent p-4 md:p-6 text-white flex items-end justify-between pointer-events-none">
             {currentBanner.title && (
               <h3 className="text-lg md:text-2xl font-bold font-display drop-shadow-md leading-tight line-clamp-1">
