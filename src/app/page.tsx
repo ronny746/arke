@@ -281,11 +281,10 @@ export default function LandingPage() {
       </div> */}
 
       {/* ─── Hero Section ─────────────────────────────────────────────────── */}
-      {/* Slide 1 is the hero (heading + mentor photo); then the Shakti Test Series
-          banners from Admin > Settings > Promotional Banners (image, title or
-          link mentions Shakti). Full width, auto-sliding. */}
+      {/* Slide 1 is the hero (heading + mentor photo); then the banners marked
+          "Show on website homepage" in Admin > Settings > Promotional Banners.
+          Full width, auto-sliding. */}
       <HeroBannerSlider
-        match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
         leadSlide={
           <div className="pt-3 sm:pt-6 pb-12 md:pt-10 md:pb-0">
             <div className="max-w-[70rem] mx-auto px-3 sm:px-4">

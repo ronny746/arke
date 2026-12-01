@@ -5,7 +5,8 @@ exports.createBannerSchema = Joi.object({
   imageUrl: Joi.string().required(),
   linkUrl: Joi.string().optional().allow(''),
   isActive: Joi.boolean().optional(),
-  order: Joi.number().optional()
+  order: Joi.number().optional(),
+  showOnWebsite: Joi.boolean().optional()
 });
 
 exports.updateBannerSchema = Joi.object({
@@ -13,5 +14,6 @@ exports.updateBannerSchema = Joi.object({
   imageUrl: Joi.string().optional(),
   linkUrl: Joi.string().optional().allow(''),
   isActive: Joi.boolean().optional(),
-  order: Joi.number().optional()
+  order: Joi.number().optional(),
+  showOnWebsite: Joi.boolean().optional()
 });
