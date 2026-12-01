@@ -280,6 +280,14 @@ export default function LandingPage() {
         <BannerCarousel />
       </div> */}
 
+      {/* ─── Shakti Test Series: full-width sliding banner ───────────────────
+          Admin > Settings > Promotional Banners whose image, title or link
+          mentions Shakti. Hidden when none is active. */}
+      <HeroBannerSlider
+        label="Shakti Test Series · JEE Main 2027"
+        match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
+      />
+
       {/* ─── Hero Section ─────────────────────────────────────────────────── */}
       <section className="bg-white dark:bg-[#070D1F] overflow-hidden pt-3 sm:pt-6 pb-6 md:pt-10 md:pb-0">
         <div className="max-w-[70rem] mx-auto px-3 sm:px-4">
@@ -321,23 +329,15 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Hero Right: sliding Shakti Test Series banners (Admin > Settings > Promotional
-                Banners whose image, title or link mentions Shakti). Falls back to the
-                mentor poster when none is active. */}
-            <div className="relative flex justify-center md:justify-end items-center order-1 md:order-2 md:self-center md:pb-[5rem] px-2 sm:px-0">
-              <HeroBannerSlider
-                label="Shakti Test Series · JEE Main 2027"
-                match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
-                fallback={
-                  <Image
-                    src="/hero-image-new-tsp.png"
-                    alt="ARKE Scholars Mentor guiding students for JEE, NEET and Foundation exams"
-                    width={720}
-                    height={620}
-                    priority
-                    className="w-auto h-40 sm:h-72 md:h-[36rem] object-contain object-bottom drop-shadow-xl"
-                  />
-                }
+            {/* Hero Right Image Illustration */}
+            <div className="relative flex justify-center md:justify-end items-end order-1 md:order-2">
+              <Image
+                src="/hero-image-new-tsp.png"
+                alt="ARKE Scholars Mentor guiding students for JEE, NEET and Foundation exams"
+                width={720}
+                height={620}
+                priority
+                className="w-auto h-40 sm:h-72 md:h-[36rem] object-contain object-bottom drop-shadow-xl"
               />
             </div>
           </div>
