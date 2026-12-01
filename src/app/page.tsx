@@ -320,15 +320,27 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Hero Right Image Illustration */}
-            <div className="relative flex justify-center md:justify-end items-end order-1 md:order-2">
-              <Image
-                src="/hero-image-new-tsp.png"
-                alt="ARKE Scholars Mentor guiding students for JEE, NEET and Foundation exams"
-                width={720}
-                height={620}
-                priority
-                className="w-auto h-40 sm:h-72 md:h-[36rem] object-contain object-bottom drop-shadow-xl"
+            {/* Hero Right: sliding Shakti Test Series banners (managed in Admin > Settings >
+                Promotional Banners; any banner whose image, title or link mentions Shakti).
+                Falls back to the mentor poster if none is active. */}
+            <div className="relative flex justify-center md:justify-end items-center order-1 md:order-2 md:self-center md:pb-[6rem]">
+              <BannerCarousel
+                className="w-full max-w-xl"
+                aspectRatio="aspect-[16/9]"
+                maxHeight="max-h-none"
+                autoPlayInterval={4000}
+                showOverlay={false}
+                match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
+                fallback={
+                  <Image
+                    src="/hero-image-new-tsp.png"
+                    alt="ARKE Scholars Mentor guiding students for JEE, NEET and Foundation exams"
+                    width={720}
+                    height={620}
+                    priority
+                    className="w-auto h-40 sm:h-72 md:h-[36rem] object-contain object-bottom drop-shadow-xl"
+                  />
+                }
               />
             </div>
           </div>
@@ -659,10 +671,10 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* 4. Senior Faculty Section */}
+          {/* 4. Mentors Section */}
           <div className="flex flex-col items-center">
             <div className="bg-[#1B2952] text-white px-4 sm:px-7 py-0.5 sm:py-1.5 rounded-full text-[9px] sm:text-xs font-black tracking-widest uppercase mb-3 sm:mb-6 shadow-md">
-              Senior Faculty
+              Mentors
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-5 max-w-2xl w-full">
               {OTHER_FACULTY.map((m, i) => (
