@@ -1,39 +1,45 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { MENTORS, type Mentor } from "@/data/mentors";
 import { AllMentors } from "@/components/AllMentors";
 
 export interface FeaturedMentor {
   name: string;
-  tag: string; // "MIT - USA | AIR 4", "IIT-K • IIM-A", "AIR 5 (IIT-B)"
-  image: string;
+  tag: string; // "AIR 5", "IIT-K • IIM-A"
+  sub?: string; // "IIT Bombay"
+  image?: string; // used when the mentor is not in the folder list
 }
 
-const SHORT: Record<string, string> = {
-  "IIT Bombay": "IIT Bombay",
-  "IIT Kharagpur": "IIT KGP",
-  "IIT Gandhinagar": "IIT GN",
-  "IISc Bengaluru": "IISc",
-};
+// Institute tiles; small institutes are grouped so the block stays short.
+const GROUPS: { title: string; institutes: string[] }[] = [
+  { title: "IIT Kanpur", institutes: ["IIT Kanpur"] },
+  { title: "IIT Delhi", institutes: ["IIT Delhi"] },
+  { title: "IIT Bombay", institutes: ["IIT Bombay"] },
+  { title: "IIT Kharagpur", institutes: ["IIT Kharagpur"] },
+  { title: "More IITs", institutes: ["IIT Guwahati", "IIT Madras", "IIT Roorkee", "IIT BHU", "IIT Gandhinagar"] },
+  { title: "BITS · IISc · MIT", institutes: ["BITS Pilani", "IISc Bengaluru", "MIT"] },
+];
 
-// Compact mentors block: one row of featured rankers, two slowly sliding rows
-// of every other mentor, and "See all" for the full list with filters.
+const byName = new Map(MENTORS.map((m) => [m.name.toLowerCase(), m]));
+
+// Mentors block: ranker cards you can swipe through, then one tile per
+// institute with faces, then the full filterable list in a sheet.
 export function MentorsShowcase({ featured }: { featured: FeaturedMentor[] }) {
-  const [open, setOpen] = useState(false);
+  const [sheet, setSheet] = useState<{ open: boolean; institute: string }>({ open: false, institute: "All" });
+  const rail = useRef<HTMLUListElement>(null);
 
-  const others = useMemo(() => {
-    const skip = new Set(featured.map((f) => f.name.toLowerCase()));
-    return MENTORS.filter((m) => !skip.has(m.name.toLowerCase()));
-  }, [featured]);
-  const half = Math.ceil(others.length / 2);
-  const rows = [others.slice(0, half), others.slice(half)];
+  const groups = useMemo(
+    () => GROUPS.map((g) => ({ ...g, people: MENTORS.filter((m) => g.institutes.includes(m.institute)) })),
+    [],
+  );
+  const instituteCount = new Set(MENTORS.map((m) => m.institute)).size;
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    if (!sheet.open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet((s) => ({ ...s, open: false }));
     document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -41,83 +47,113 @@ export function MentorsShowcase({ featured }: { featured: FeaturedMentor[] }) {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
-  }, [open]);
+  }, [sheet.open]);
+
+  const scrollRail = (dir: number) => {
+    const el = rail.current;
+    if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: "smooth" });
+  };
 
   return (
     <div className="w-full">
-      <style>{`
-        @keyframes arke-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-        .arke-marquee { animation: arke-marquee var(--dur, 60s) linear infinite; }
-        .arke-marquee-wrap:hover .arke-marquee { animation-play-state: paused; }
-        @media (prefers-reduced-motion: reduce) { .arke-marquee { animation: none; } }
-      `}</style>
+      {/* quick facts */}
+      <div className="mb-5 sm:mb-8 flex flex-wrap items-center justify-center gap-2 sm:gap-3 text-[11px] sm:text-sm font-bold text-white/90">
+        <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">{MENTORS.length} mentors</span>
+        <span className="rounded-full bg-white/10 px-3 py-1 ring-1 ring-white/15">{instituteCount} institutes</span>
+        <span className="rounded-full bg-amber-400/15 px-3 py-1 text-amber-300 ring-1 ring-amber-300/30">Top rank AIR 4</span>
+      </div>
 
-      {/* Featured rankers: one row, scrolls sideways on phones */}
-      <div className="-mx-3 sm:mx-0 overflow-x-auto pb-1">
-        <ul className="flex sm:flex-wrap sm:justify-center gap-2 sm:gap-3 px-3 sm:px-0 w-max sm:w-auto">
-          {featured.map((m) => (
-            <li
-              key={m.name}
-              className="flex w-[10.5rem] sm:w-[11.75rem] shrink-0 items-center gap-2 rounded-xl border-2 border-amber-400/70 bg-white p-1.5 sm:p-2 shadow-sm"
-            >
-              <div className="relative h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-lg border border-amber-300/60">
-                <Image src={m.image} alt={m.name} fill sizes="48px" className="object-cover" />
-              </div>
-              <div className="min-w-0 text-left">
-                <p className="truncate text-[11px] sm:text-xs font-bold leading-tight text-gray-900">{m.name}</p>
-                <p className="mt-0.5 truncate text-[9px] sm:text-[10px] font-extrabold leading-tight text-emerald-700">{m.tag}</p>
-              </div>
-            </li>
-          ))}
+      {/* rankers */}
+      <div className="relative">
+        <ul
+          ref={rail}
+          className="-mx-3 sm:mx-0 flex snap-x snap-mandatory gap-3 sm:gap-4 overflow-x-auto px-3 sm:px-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {featured.map((f) => {
+            const m = byName.get(f.name.toLowerCase());
+            const src = m?.image || f.image || "";
+            return (
+              <li key={f.name} className="snap-start shrink-0">
+                <figure className="group relative w-32 sm:w-44 overflow-hidden rounded-2xl bg-[#14224A] ring-1 ring-white/10 shadow-lg shadow-black/30">
+                  <div className="relative aspect-[4/5] w-full">
+                    {src && (
+                      <Image
+                        src={src}
+                        alt={f.name}
+                        fill
+                        sizes="(max-width: 640px) 128px, 176px"
+                        className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0B1634] via-[#0B1634]/30 to-transparent" />
+                    <span className="absolute left-2 top-2 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] sm:text-xs font-black text-[#0B1634] shadow">
+                      {f.tag}
+                    </span>
+                  </div>
+                  <figcaption className="absolute inset-x-0 bottom-0 p-2 sm:p-3 text-left">
+                    <p className="truncate text-xs sm:text-sm font-extrabold text-white">{f.name}</p>
+                    {f.sub && <p className="truncate text-[10px] sm:text-xs font-semibold text-emerald-300">{f.sub}</p>}
+                  </figcaption>
+                </figure>
+              </li>
+            );
+          })}
         </ul>
-      </div>
-
-      {/* Every other mentor: two sliding rows (opposite directions) */}
-      <div className="arke-marquee-wrap relative mt-4 sm:mt-6 space-y-2 sm:space-y-3 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]">
-        {rows.map((row, r) => (
-          <div key={r} className="overflow-hidden">
-            <ul
-              className="arke-marquee flex w-max gap-2 sm:gap-3"
-              style={{ ["--dur" as string]: `${Math.max(40, row.length * 2.4)}s`, animationDirection: r ? "reverse" : "normal" }}
-            >
-              {[...row, ...row].map((m: Mentor, i) => (
-                <li
-                  key={`${m.name}-${i}`}
-                  aria-hidden={i >= row.length}
-                  className="flex w-[10.5rem] sm:w-[12.5rem] shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 shadow-sm"
-                >
-                  <div className="relative h-9 w-9 sm:h-10 sm:w-10 shrink-0 overflow-hidden rounded-full bg-slate-100">
-                    <Image src={m.image} alt={i < row.length ? m.name : ""} fill sizes="40px" className="object-cover" />
-                  </div>
-                  <div className="min-w-0 text-left">
-                    <p className="truncate text-[11px] sm:text-xs font-bold leading-tight text-gray-900">{m.name}</p>
-                    <p className="truncate text-[9px] sm:text-[10px] font-semibold leading-tight text-emerald-700">{SHORT[m.institute] || m.institute}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-4 sm:mt-6 flex justify-center">
         <button
           type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#1B2952] px-4 sm:px-5 py-2 text-xs sm:text-sm font-bold text-white shadow-md transition hover:bg-[#23346B]"
+          onClick={() => scrollRail(-1)}
+          aria-label="Scroll rankers left"
+          className="absolute -left-4 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-800 shadow-lg hover:bg-slate-100 md:flex"
         >
-          See all {MENTORS.length} mentors
+          <ChevronLeft className="h-5 w-5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollRail(1)}
+          aria-label="Scroll rankers right"
+          className="absolute -right-4 top-1/2 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white text-slate-800 shadow-lg hover:bg-slate-100 md:flex"
+        >
+          <ChevronRight className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* institutes */}
+      <ul className="mt-5 sm:mt-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3">
+        {groups.map((g) => (
+          <li key={g.title}>
+            <button
+              type="button"
+              onClick={() => setSheet({ open: true, institute: g.institutes.length === 1 ? g.institutes[0] : "All" })}
+              className="flex w-full flex-col items-start gap-2 rounded-2xl bg-white/[0.06] p-3 text-left ring-1 ring-white/10 transition hover:bg-white/[0.12] hover:ring-emerald-300/40"
+            >
+              <div className="flex w-full items-baseline justify-between gap-2">
+                <span className="truncate text-xs sm:text-sm font-extrabold text-white">{g.title}</span>
+                <span className="shrink-0 text-[10px] sm:text-xs font-bold text-emerald-300">{g.people.length}</span>
+              </div>
+              <FaceStack people={g.people} />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-5 sm:mt-8 flex justify-center">
+        <button
+          type="button"
+          onClick={() => setSheet({ open: true, institute: "All" })}
+          className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-amber-300 to-amber-400 px-5 sm:px-6 py-2.5 text-xs sm:text-sm font-black text-[#0B1634] shadow-lg shadow-amber-500/20 transition hover:brightness-105"
+        >
+          Meet all {MENTORS.length} mentors
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>
 
-      {open && (
+      {sheet.open && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="All mentors"
-          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-6 backdrop-blur-sm"
-          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-950/70 p-0 sm:p-6 backdrop-blur-sm"
+          onClick={() => setSheet((s) => ({ ...s, open: false }))}
         >
           <div
             className="relative max-h-[88vh] w-full max-w-5xl overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-slate-50 p-3 pt-12 sm:p-6 sm:pt-12 shadow-2xl"
@@ -125,15 +161,34 @@ export function MentorsShowcase({ featured }: { featured: FeaturedMentor[] }) {
           >
             <button
               type="button"
-              onClick={() => setOpen(false)}
+              onClick={() => setSheet((s) => ({ ...s, open: false }))}
               aria-label="Close"
               className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-700 shadow ring-1 ring-slate-200 hover:bg-slate-100"
             >
               <X className="h-5 w-5" />
             </button>
-            <AllMentors startExpanded />
+            <AllMentors startExpanded initialInstitute={sheet.institute} />
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function FaceStack({ people, max = 5 }: { people: Mentor[]; max?: number }) {
+  const shown = people.slice(0, max);
+  const more = people.length - shown.length;
+  return (
+    <div className="flex items-center -space-x-2">
+      {shown.map((m) => (
+        <span key={m.name} className="relative h-7 w-7 sm:h-8 sm:w-8 overflow-hidden rounded-full ring-2 ring-[#122046]">
+          <Image src={m.face} alt={m.name} fill sizes="32px" className="object-cover" />
+        </span>
+      ))}
+      {more > 0 && (
+        <span className="relative flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded-full bg-emerald-500 text-[10px] font-black text-white ring-2 ring-[#122046]">
+          +{more}
+        </span>
       )}
     </div>
   );
