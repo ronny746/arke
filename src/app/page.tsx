@@ -280,69 +280,69 @@ export default function LandingPage() {
         <BannerCarousel />
       </div> */}
 
-      {/* ─── Shakti Test Series: full-width sliding banner ───────────────────
-          Admin > Settings > Promotional Banners whose image, title or link
-          mentions Shakti. Hidden when none is active. */}
-      <HeroBannerSlider
-        label="Shakti Test Series · JEE Main 2027"
-        match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
-      />
-
       {/* ─── Hero Section ─────────────────────────────────────────────────── */}
-      <section className="bg-white dark:bg-[#070D1F] overflow-hidden pt-3 sm:pt-6 pb-6 md:pt-10 md:pb-0">
-        <div className="max-w-[70rem] mx-auto px-3 sm:px-4">
-          <div className="grid items-end gap-4 md:gap-6 md:grid-cols-2">
-            {/* Hero Left Text & Actions */}
-            <div className="text-center md:text-left md:pb-[6rem] order-2 md:order-1">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 sm:px-4 py-1 sm:py-1.5 text-[10px] sm:text-sm font-bold text-[#0C8044]">
-                <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#0C8044]" />
-                India & Gulf's Premier EdTech Platform
-              </span>
+      {/* Slide 1 is the hero (heading + mentor photo); then the Shakti Test Series
+          banners from Admin > Settings > Promotional Banners (image, title or
+          link mentions Shakti). Full width, auto-sliding. */}
+      <HeroBannerSlider
+        match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
+        leadSlide={
+          <div className="pt-3 sm:pt-6 pb-12 md:pt-10 md:pb-0">
+            <div className="max-w-[70rem] mx-auto px-3 sm:px-4">
+              <div className="grid items-end gap-4 md:gap-6 md:grid-cols-2">
+                {/* Hero Left Text & Actions */}
+                <div className="text-center md:text-left md:pb-[6rem] order-2 md:order-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 sm:px-4 py-1 sm:py-1.5 text-[10px] sm:text-sm font-bold text-[#0C8044]">
+                    <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#0C8044]" />
+                    India & Gulf's Premier EdTech Platform
+                  </span>
 
-              <h1 className="mt-2.5 sm:mt-6 font-display">
-                <span className="block text-lg sm:text-3xl md:text-5xl lg:text-6xl font-black text-slate-900 dark:text-white tracking-tight leading-snug sm:leading-tight">
-                  JEE, NEET & Foundation
-                </span>
-                <span className="block text-lg sm:text-3xl md:text-5xl lg:text-6xl font-black bg-gradient-to-r from-[#23346B] via-[#2563EB] to-[#0C8044] bg-clip-text text-transparent tracking-tight mt-0.5 sm:mt-1 leading-snug sm:leading-tight">
-                  Exam Prep That Works.
-                </span>
-              </h1>
+                  <h1 className="mt-2.5 sm:mt-6 font-display">
+                    <span className="block text-lg sm:text-3xl md:text-5xl lg:text-6xl font-black text-slate-900 dark:text-white tracking-tight leading-snug sm:leading-tight">
+                      JEE, NEET & Foundation
+                    </span>
+                    <span className="block text-lg sm:text-3xl md:text-5xl lg:text-6xl font-black bg-gradient-to-r from-[#23346B] via-[#2563EB] to-[#0C8044] bg-clip-text text-transparent tracking-tight mt-0.5 sm:mt-1 leading-snug sm:leading-tight">
+                      Exam Prep That Works.
+                    </span>
+                  </h1>
 
-              <p className="mt-2 sm:mt-5 mx-auto md:mx-0 max-w-lg text-[11px] sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                <strong className="text-slate-900 dark:text-white font-bold">ARKE Scholars</strong> helps you master JEE Main, JEE Advanced, NEET & Foundation exams with live 1:1 classes from top educators, AI-powered doubt solving, and smart test analytics.
-              </p>
+                  <p className="mt-2 sm:mt-5 mx-auto md:mx-0 max-w-lg text-[11px] sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <strong className="text-slate-900 dark:text-white font-bold">ARKE Scholars</strong> helps you master JEE Main, JEE Advanced, NEET & Foundation exams with live 1:1 classes from top educators, AI-powered doubt solving, and smart test analytics.
+                  </p>
 
-              <div className="mt-4 sm:mt-8 flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3.5">
-                <button
-                  onClick={() => user ? router.push("/student/dashboard") : setIsLoginModalOpen(true)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0C8044] via-[#0FA056] to-[#10B981] px-4 sm:px-7 py-2 sm:py-3.5 text-xs sm:text-base font-bold text-white shadow-lg shadow-emerald-950/20 hover:scale-[1.02] transition-all"
-                >
-                  {user ? "Explore Courses" : "Sign in / Register"}
-                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                </button>
-                <a
-                  href="#courses"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 dark:border-white/20 bg-white dark:bg-white/10 px-4 sm:px-6 py-2 sm:py-3.5 text-xs sm:text-base font-bold text-slate-800 dark:text-white hover:bg-slate-50 transition-colors"
-                >
-                  Browse Courses
-                </a>
+                  <div className="mt-4 sm:mt-8 flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-3.5">
+                    <button
+                      onClick={() => user ? router.push("/student/dashboard") : setIsLoginModalOpen(true)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#0C8044] via-[#0FA056] to-[#10B981] px-4 sm:px-7 py-2 sm:py-3.5 text-xs sm:text-base font-bold text-white shadow-lg shadow-emerald-950/20 hover:scale-[1.02] transition-all"
+                    >
+                      {user ? "Explore Courses" : "Sign in / Register"}
+                      <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                    </button>
+                    <a
+                      href="#courses"
+                      className="inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 dark:border-white/20 bg-white dark:bg-white/10 px-4 sm:px-6 py-2 sm:py-3.5 text-xs sm:text-base font-bold text-slate-800 dark:text-white hover:bg-slate-50 transition-colors"
+                    >
+                      Browse Courses
+                    </a>
+                  </div>
+                </div>
+
+                {/* Hero Right Image Illustration */}
+                <div className="relative flex justify-center md:justify-end items-end order-1 md:order-2">
+                  <Image
+                    src="/hero-image-new-tsp.png"
+                    alt="ARKE Scholars Mentor guiding students for JEE, NEET and Foundation exams"
+                    width={720}
+                    height={620}
+                    priority
+                    className="w-auto h-40 sm:h-72 md:h-[36rem] object-contain object-bottom drop-shadow-xl"
+                  />
+                </div>
               </div>
             </div>
-
-            {/* Hero Right Image Illustration */}
-            <div className="relative flex justify-center md:justify-end items-end order-1 md:order-2">
-              <Image
-                src="/hero-image-new-tsp.png"
-                alt="ARKE Scholars Mentor guiding students for JEE, NEET and Foundation exams"
-                width={720}
-                height={620}
-                priority
-                className="w-auto h-40 sm:h-72 md:h-[36rem] object-contain object-bottom drop-shadow-xl"
-              />
-            </div>
           </div>
-        </div>
-      </section>
+        }
+      />
 
       {/* ─── Free Counselling Session Banner ─────────────────────────────── */}
       <CounsellingBanner />
