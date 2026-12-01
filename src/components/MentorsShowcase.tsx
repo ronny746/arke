@@ -58,7 +58,7 @@ export function MentorsShowcase({ featured }: { featured: FeaturedMentor[] }) {
           {featured.map((m) => (
             <li
               key={m.name}
-              className="flex w-[8.5rem] sm:w-[9.5rem] shrink-0 items-center gap-2 rounded-xl border-2 border-amber-400/70 bg-white p-1.5 sm:p-2 shadow-sm"
+              className="flex w-[10.5rem] sm:w-[11.75rem] shrink-0 items-center gap-2 rounded-xl border-2 border-amber-400/70 bg-white p-1.5 sm:p-2 shadow-sm"
             >
               <div className="relative h-11 w-11 sm:h-12 sm:w-12 shrink-0 overflow-hidden rounded-lg border border-amber-300/60">
                 <Image src={m.image} alt={m.name} fill sizes="48px" className="object-cover" />
@@ -84,7 +84,7 @@ export function MentorsShowcase({ featured }: { featured: FeaturedMentor[] }) {
                 <li
                   key={`${m.name}-${i}`}
                   aria-hidden={i >= row.length}
-                  className="flex w-[9.5rem] sm:w-[11rem] shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 shadow-sm"
+                  className="flex w-[10.5rem] sm:w-[12.5rem] shrink-0 items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pl-1 pr-3 shadow-sm"
                 >
                   <div className="relative h-9 w-9 sm:h-10 sm:w-10 shrink-0 overflow-hidden rounded-full bg-slate-100">
                     <Image src={m.image} alt={i < row.length ? m.name : ""} fill sizes="40px" className="object-cover" />
