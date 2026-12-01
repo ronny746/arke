@@ -14,7 +14,7 @@ import { useState, useEffect, useRef } from "react";
 import { LoginModal } from "@/components/LoginModal";
 import { BannerCarousel } from "@/components/BannerCarousel";
 import { HeroBannerSlider } from "@/components/HeroBannerSlider";
-import { AllMentors } from "@/components/AllMentors";
+import { MentorsShowcase } from "@/components/MentorsShowcase";
 import { CounsellingBanner } from "@/components/CounsellingBanner";
 import ArkeLogo from "@/components/ArkeLogo";
 
@@ -41,8 +41,12 @@ const IIT_TOP_RANKERS = [
   { name: "Ankan Sarkar", exp: "AIR 67 (IIT-B)", image: "/arke/aankan sarkar.jpeg" },
 ];
 
-// Featured above; the full list (src/data/mentors.ts) leaves them out.
-const FEATURED_MENTOR_NAMES = [TITAN_HERO, ...IIM_MENTORS, ...IIT_TOP_RANKERS].map((m) => m.name);
+// Shown first in the mentors block; the sliding rows leave them out.
+const FEATURED_MENTORS = [
+  { name: TITAN_HERO.name, tag: "MIT · AIR 4 (IIT-JEE)", image: TITAN_HERO.image },
+  ...IIM_MENTORS.map((m) => ({ name: m.name, tag: m.exp, image: m.image })),
+  ...IIT_TOP_RANKERS.map((m) => ({ name: m.name, tag: m.exp, image: m.image })),
+];
 
 // ─── FAQ Data ─────────────────────────────────────────────────────────────────
 const FAQS = [
@@ -595,9 +599,9 @@ export default function LandingPage() {
       </section>
 
       {/* ─── Under the Shadow of TITANS Section ────────────────────────────────────── */}
-      <section id="mentors" className="bg-slate-50/70 py-8 sm:py-16 md:py-24 border-y border-emerald-100/60 overflow-hidden">
+      <section id="mentors" className="bg-slate-50/70 py-7 sm:py-12 md:py-14 border-y border-emerald-100/60 overflow-hidden">
         <div className="max-w-[70rem] mx-auto px-3 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-12">
+          <div className="text-center max-w-2xl mx-auto mb-4 sm:mb-7">
             <h2 className="text-xl sm:text-4xl md:text-5xl font-black font-display text-[#0F6B3E] tracking-tight leading-tight">
               Under the shadow of TITANS
             </h2>
@@ -606,67 +610,9 @@ export default function LandingPage() {
             </p>
           </div>
 
-          {/* 1. MIT Hero Section */}
-          <div className="flex flex-col items-center mb-8 sm:mb-14">
-            <div className="bg-[#1B2952] text-white px-4 sm:px-7 py-0.5 sm:py-1.5 rounded-full text-[9px] sm:text-xs font-black tracking-widest uppercase mb-2.5 sm:mb-5 shadow-md">
-              MIT
-            </div>
-            <div className="bg-white border-2 border-amber-400 rounded-2xl p-3.5 sm:p-6 shadow-md hover:shadow-lg transition-all flex flex-col items-center text-center max-w-[250px] sm:max-w-sm w-full">
-              <div className="relative w-20 h-24 sm:w-28 sm:h-32 rounded-xl overflow-hidden mb-2 sm:mb-3 border-2 border-amber-300 shadow-sm shrink-0">
-                <Image src={TITAN_HERO.image} alt={TITAN_HERO.name} fill className="object-cover" />
-              </div>
-              <h3 className="font-extrabold text-base sm:text-xl text-gray-900 leading-snug">{TITAN_HERO.name}</h3>
-              <p className="text-[10px] sm:text-xs font-bold text-emerald-700 bg-emerald-50 px-2 sm:px-3.5 py-0.5 sm:py-1 rounded-full mt-1 sm:mt-1.5 border border-emerald-200/60 leading-tight max-w-full truncate">
-                {TITAN_HERO.degree}
-              </p>
-              <p className="text-[9px] sm:text-[11px] font-semibold text-emerald-800 mt-1 leading-tight max-w-full truncate">
-                {TITAN_HERO.extra}
-              </p>
-            </div>
-          </div>
-
-          {/* 2. IIM Section */}
-          <div className="flex flex-col items-center mb-8 sm:mb-14">
-            <div className="bg-[#1B2952] text-white px-4 sm:px-7 py-0.5 sm:py-1.5 rounded-full text-[9px] sm:text-xs font-black tracking-widest uppercase mb-3 sm:mb-6 shadow-md">
-              IIM
-            </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-6 max-w-sm sm:max-w-md w-full">
-              {IIM_MENTORS.map((m, i) => (
-                <div key={i} className="bg-white border-2 border-amber-400/80 rounded-xl sm:rounded-2xl p-2 sm:p-4 shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center min-w-0 w-full overflow-hidden">
-                  <div className="relative w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden mb-1.5 sm:mb-3 border border-amber-300 shadow-sm shrink-0">
-                    <Image src={m.image} alt={m.name} fill className="object-cover" />
-                  </div>
-                  <h4 className="font-bold text-xs sm:text-base text-gray-900 leading-snug w-full truncate">{m.name}</h4>
-                  <p className="text-[9px] sm:text-xs font-extrabold text-emerald-700 bg-emerald-50 px-1.5 sm:px-2.5 py-0.5 rounded-full mt-1 border border-emerald-200/50 leading-tight max-w-full truncate">
-                    {m.exp}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. IIT (Top 200) Section */}
-          <div className="flex flex-col items-center mb-8 sm:mb-14">
-            <div className="bg-[#1B2952] text-white px-4 sm:px-7 py-0.5 sm:py-1.5 rounded-full text-[9px] sm:text-xs font-black tracking-widest uppercase mb-3 sm:mb-6 shadow-md">
-              IIT (Top 200)
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-5 w-full">
-              {IIT_TOP_RANKERS.map((m, i) => (
-                <div key={i} className="bg-white border-2 border-amber-400/70 hover:border-amber-500 rounded-xl p-2 sm:p-3.5 shadow-sm hover:shadow-md transition-all flex flex-col items-center text-center min-w-0 w-full overflow-hidden">
-                  <div className="relative w-16 h-20 sm:w-20 sm:h-24 rounded-lg overflow-hidden mb-1.5 sm:mb-2.5 border border-amber-300/60 shadow-sm shrink-0">
-                    <Image src={m.image} alt={m.name} fill className="object-cover" />
-                  </div>
-                  <h4 className="font-bold text-xs sm:text-sm text-gray-900 leading-snug w-full truncate">{m.name}</h4>
-                  <p className="text-[9px] sm:text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-1.5 sm:px-2 py-0.5 rounded-full mt-1 border border-emerald-200/50 leading-tight max-w-full truncate">
-                    {m.exp}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 4. All mentors, by institute */}
-          <AllMentors exclude={FEATURED_MENTOR_NAMES} />
+          {/* Featured rankers in one row, every other mentor in two sliding rows,
+              and "See all" for the full list (src/data/mentors.ts). */}
+          <MentorsShowcase featured={FEATURED_MENTORS} />
         </div>
       </section>
 
