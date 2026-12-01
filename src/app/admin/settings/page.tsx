@@ -20,6 +20,7 @@ interface Banner {
   linkUrl?: string;
   isActive: boolean;
   order?: number;
+  showOnWebsite?: boolean;
 }
 
 export default function AdminSettingsPage() {
@@ -49,7 +50,9 @@ export default function AdminSettingsPage() {
     title: '',
     imageUrl: '',
     linkUrl: '',
-    isActive: true
+    isActive: true,
+    showOnWebsite: false,
+    order: 0
   });
   const [uploadingImage, setUploadingImage] = useState(false);
   const [savingBanner, setSavingBanner] = useState(false);
@@ -185,7 +188,7 @@ export default function AdminSettingsPage() {
 
   const handleOpenAddModal = () => {
     setEditingBanner(null);
-    setBannerForm({ title: '', imageUrl: '', linkUrl: '', isActive: true });
+    setBannerForm({ title: '', imageUrl: '', linkUrl: '', isActive: true, showOnWebsite: false, order: banners.length });
     setShowBannerModal(true);
   };
 
@@ -195,7 +198,9 @@ export default function AdminSettingsPage() {
       title: banner.title || '',
       imageUrl: banner.imageUrl || '',
       linkUrl: banner.linkUrl || '',
-      isActive: banner.isActive !== false
+      isActive: banner.isActive !== false,
+      showOnWebsite: banner.showOnWebsite === true,
+      order: Number(banner.order) || 0
     });
     setShowBannerModal(true);
   };
@@ -404,6 +409,13 @@ export default function AdminSettingsPage() {
                     <h4 className="font-bold text-gray-800 text-sm line-clamp-1 mb-1">
                       {banner.title || <span className="text-gray-400 italic">Untitled Banner</span>}
                     </h4>
+                    <div className="flex flex-wrap gap-1.5 mb-1.5">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">App</span>
+                      {banner.showOnWebsite && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Website homepage</span>
+                      )}
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">Order {Number(banner.order) || 0}</span>
+                    </div>
                     {banner.linkUrl ? (
                       <p className="text-[11px] text-indigo-600 font-medium truncate flex items-center gap-1">
                         <LinkIcon size={12} className="shrink-0" /> {banner.linkUrl}
@@ -513,6 +525,36 @@ export default function AdminSettingsPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none"
                   />
                   <p className="text-[10px] text-gray-400 mt-1">When clicked in app or website, user will be redirected to this link.</p>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 pt-2">
+                  <div>
+                    <span className="block text-xs font-bold text-gray-700 uppercase tracking-wider">Show on website homepage</span>
+                    <span className="block text-[11px] text-gray-500">Slides on arkescholars.com after the main (Sir) slide. The app shows every active banner.</span>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      className="sr-only peer"
+                      checked={bannerForm.showOnWebsite}
+                      onChange={(e) => setBannerForm({ ...bannerForm, showOnWebsite: e.target.checked })}
+                    />
+                    <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <span className="block text-xs font-bold text-gray-700 uppercase tracking-wider">Order</span>
+                    <span className="block text-[11px] text-gray-500">Lower number shows first.</span>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    value={bannerForm.order}
+                    onChange={(e) => setBannerForm({ ...bannerForm, order: Number(e.target.value) || 0 })}
+                    className="w-24 px-3 py-2 rounded-xl border border-gray-200 text-sm font-medium focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  />
                 </div>
 
                 <div className="flex items-center justify-between pt-2">

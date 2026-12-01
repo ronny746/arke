@@ -16,8 +16,11 @@ exports.getAllBanners = async (reqUser) => {
   return await BannerModel.find(query).sort({ order: 1, createdAt: -1 });
 };
 
-exports.getActiveBanners = async () => {
-  return await BannerModel.find({ isActive: true }).sort({ order: 1, createdAt: -1 });
+// placement 'website': only banners the admin switched on for the homepage.
+exports.getActiveBanners = async ({ placement } = {}) => {
+  const query = { isActive: true };
+  if (placement === 'website') query.showOnWebsite = true;
+  return await BannerModel.find(query).sort({ order: 1, createdAt: -1 });
 };
 
 exports.updateBanner = async (id, payload, reqUser) => {

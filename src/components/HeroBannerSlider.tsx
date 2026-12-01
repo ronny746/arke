@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -16,33 +16,31 @@ interface Banner {
 interface HeroBannerSliderProps {
   /** First slide (the homepage hero: heading, buttons, mentor photo). */
   leadSlide: ReactNode;
-  /** Which active Promotional Banners follow it (Admin > Settings). */
-  match: (banner: Banner) => boolean;
   intervalMs?: number;
 }
 
 const SWIPE_PX = 60;
 
 // Full-width homepage slider. Slide 1 is the hero; the next slides are the
-// matching admin banners, each shown whole on a blurred full-width backdrop.
+// admin banners marked "Show on website homepage", each shown whole on a blurred full-width backdrop.
 // All slides share one grid cell, so the slider is as tall as the hero and
 // never jumps. Auto-advances, pauses on hover / focus, swipe on phones.
-export function HeroBannerSlider({ leadSlide, match, intervalMs = 6000 }: HeroBannerSliderProps) {
+export function HeroBannerSlider({ leadSlide, intervalMs = 6000 }: HeroBannerSliderProps) {
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const [banners, setBanners] = useState<Banner[]>([]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const matchRef = useRef(match);
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/v1/public/banners")
+    // Banners the admin switched on for the website (Admin > Settings > Promotional Banners).
+    fetch("/api/v1/public/banners?placement=website")
       .then((r) => r.json())
       .then((d) => {
         if (!alive) return;
         const list: Banner[] = Array.isArray(d?.data) ? d.data : [];
-        setBanners(list.filter((b) => b?.imageUrl && b.isActive !== false && matchRef.current(b)));
+        setBanners(list.filter((b) => b?.imageUrl && b.isActive !== false));
       })
       .catch(() => {});
     return () => {

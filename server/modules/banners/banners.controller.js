@@ -21,7 +21,7 @@ exports.getBanners = async (req, res, next) => {
 
 exports.getActiveBanners = async (req, res, next) => {
   try {
-    const data = await BannerService.getActiveBanners();
+    const data = await BannerService.getActiveBanners({ placement: req.query.placement });
     return successResponse(res, 'Active banners retrieved successfully', data);
   } catch (error) {
     next(error);
