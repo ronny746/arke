@@ -20,11 +20,10 @@ const SHORT: Record<string, string> = {
   "IIT BHU": "IIT-BHU",
 };
 
-// Every mentor, filterable by institute. Mentors already featured above (by
-// name) are left out so nobody appears twice.
-export function AllMentors({ exclude = [] }: { exclude?: string[] }) {
+// Every mentor, filterable by institute. `exclude` (names) leaves some out.
+export function AllMentors({ exclude = [], startExpanded = false }: { exclude?: string[]; startExpanded?: boolean }) {
   const [institute, setInstitute] = useState<string>("All");
-  const [showAll, setShowAll] = useState(false);
+  const [showAll, setShowAll] = useState(startExpanded);
 
   const list = useMemo(() => {
     const skip = new Set(exclude.map((n) => n.trim().toLowerCase()));
@@ -60,7 +59,7 @@ export function AllMentors({ exclude = [] }: { exclude?: string[] }) {
                 type="button"
                 onClick={() => {
                   setInstitute(name);
-                  setShowAll(false);
+                  setShowAll(startExpanded);
                 }}
                 aria-pressed={active}
                 className={`shrink-0 rounded-full border px-3 py-1 text-[11px] sm:text-xs font-bold transition-colors ${
