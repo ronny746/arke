@@ -13,6 +13,7 @@ import {
 import { useState, useEffect, useRef } from "react";
 import { LoginModal } from "@/components/LoginModal";
 import { BannerCarousel } from "@/components/BannerCarousel";
+import { HeroBannerSlider } from "@/components/HeroBannerSlider";
 import { CounsellingBanner } from "@/components/CounsellingBanner";
 import ArkeLogo from "@/components/ArkeLogo";
 
@@ -320,16 +321,12 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Hero Right: sliding Shakti Test Series banners (managed in Admin > Settings >
-                Promotional Banners; any banner whose image, title or link mentions Shakti).
-                Falls back to the mentor poster if none is active. */}
-            <div className="relative flex justify-center md:justify-end items-center order-1 md:order-2 md:self-center md:pb-[6rem]">
-              <BannerCarousel
-                className="w-full max-w-xl"
-                aspectRatio="aspect-[16/9]"
-                maxHeight="max-h-none"
-                autoPlayInterval={4000}
-                showOverlay={false}
+            {/* Hero Right: sliding Shakti Test Series banners (Admin > Settings > Promotional
+                Banners whose image, title or link mentions Shakti). Falls back to the
+                mentor poster when none is active. */}
+            <div className="relative flex justify-center md:justify-end items-center order-1 md:order-2 md:self-center md:pb-[5rem] px-2 sm:px-0">
+              <HeroBannerSlider
+                label="Shakti Test Series · JEE Main 2027"
                 match={(b) => /shakti/i.test(`${b.title || ''} ${b.imageUrl || ''} ${b.linkUrl || ''}`)}
                 fallback={
                   <Image
