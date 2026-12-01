@@ -21,8 +21,8 @@ const SHORT: Record<string, string> = {
 };
 
 // Every mentor, filterable by institute. `exclude` (names) leaves some out.
-export function AllMentors({ exclude = [], startExpanded = false }: { exclude?: string[]; startExpanded?: boolean }) {
-  const [institute, setInstitute] = useState<string>("All");
+export function AllMentors({ exclude = [], startExpanded = false, initialInstitute = "All" }: { exclude?: string[]; startExpanded?: boolean; initialInstitute?: string }) {
+  const [institute, setInstitute] = useState<string>(initialInstitute);
   const [showAll, setShowAll] = useState(startExpanded);
 
   const list = useMemo(() => {

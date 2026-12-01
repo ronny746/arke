@@ -43,9 +43,12 @@ const IIT_TOP_RANKERS = [
 
 // Shown first in the mentors block; the sliding rows leave them out.
 const FEATURED_MENTORS = [
-  { name: TITAN_HERO.name, tag: "MIT · AIR 4 (IIT-JEE)", image: TITAN_HERO.image },
-  ...IIM_MENTORS.map((m) => ({ name: m.name, tag: m.exp, image: m.image })),
-  ...IIT_TOP_RANKERS.map((m) => ({ name: m.name, tag: m.exp, image: m.image })),
+  { name: TITAN_HERO.name, tag: "AIR 4", sub: "MIT, USA · Olympiad Gold", image: TITAN_HERO.image },
+  ...IIT_TOP_RANKERS.map((m) => {
+    const [, air, inst] = m.exp.match(/^(AIR \d+) \((.+)\)$/) || [];
+    return { name: m.name, tag: air || m.exp, sub: inst ? inst.replace("IIT-B", "IIT Bombay").replace("IIT-D", "IIT Delhi") : "", image: m.image };
+  }),
+  ...IIM_MENTORS.map((m) => ({ name: m.name, tag: "IIM-A", sub: m.exp, image: m.image })),
 ];
 
 // ─── FAQ Data ─────────────────────────────────────────────────────────────────
@@ -599,13 +602,14 @@ export default function LandingPage() {
       </section>
 
       {/* ─── Under the Shadow of TITANS Section ────────────────────────────────────── */}
-      <section id="mentors" className="bg-slate-50/70 py-7 sm:py-12 md:py-14 border-y border-emerald-100/60 overflow-hidden">
-        <div className="max-w-[70rem] mx-auto px-3 sm:px-6">
-          <div className="text-center max-w-2xl mx-auto mb-4 sm:mb-7">
-            <h2 className="text-xl sm:text-4xl md:text-5xl font-black font-display text-[#0F6B3E] tracking-tight leading-tight">
-              Under the shadow of TITANS
+      <section id="mentors" className="relative overflow-hidden bg-[#0B1634] py-8 sm:py-12 md:py-14">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_50%_at_15%_0%,rgba(37,99,235,0.25),transparent),radial-gradient(50%_40%_at_90%_100%,rgba(12,128,68,0.25),transparent)]" />
+        <div className="relative max-w-[70rem] mx-auto px-3 sm:px-6">
+          <div className="text-center max-w-2xl mx-auto mb-4 sm:mb-6">
+            <h2 className="text-xl sm:text-4xl md:text-5xl font-black font-display text-white tracking-tight leading-tight">
+              Under the shadow of <span className="bg-gradient-to-r from-amber-200 to-amber-400 bg-clip-text text-transparent">TITANS</span>
             </h2>
-            <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-gray-600 font-medium">
+            <p className="mt-1.5 sm:mt-3 text-xs sm:text-base text-white/70 font-medium">
               Learn directly from MIT Graduates, IIM Alumni & Top IIT Rankers
             </p>
           </div>
