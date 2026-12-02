@@ -173,6 +173,21 @@ class PaymentsController {
       return res.status(400).json({ success: false, message: err.message });
     }
   }
+
+  /**
+   * POST /api/v1/payments/razorpay/failed
+   * The checkout reports a failed attempt so the reason is kept.
+   */
+  async recordRazorpayFailure(req, res) {
+    try {
+      const result = await paymentsService.recordRazorpayFailure(req.user, req.body);
+      return res.status(200).json(result);
+    } catch (err) {
+      const status = err.statusCode || 500;
+      if (status === 500) console.error('[PaymentsController] recordRazorpayFailure error:', err);
+      return res.status(status).json({ success: false, message: status === 500 ? 'Could not record the payment failure.' : err.message });
+    }
+  }
 }
 
 module.exports = new PaymentsController();

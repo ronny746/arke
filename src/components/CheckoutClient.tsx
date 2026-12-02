@@ -227,6 +227,26 @@ export default function CheckoutClient() {
       };
 
       const rzp = new (window as any).Razorpay(options);
+      rzp.on('payment.failed', (resp: any) => {
+        const error = resp?.error || {};
+        // Fire-and-forget: record the failure; never block the student on it.
+        fetch('/api/v1/payments/razorpay/failed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            orderId: data.orderId,
+            error: {
+              code: error.code,
+              description: error.description,
+              source: error.source,
+              step: error.step,
+              reason: error.reason,
+              metadata: error.metadata,
+            },
+          }),
+        }).catch(() => {});
+        toast.error(error.description ? `Payment failed: ${error.description}` : 'Payment failed. Please try again.');
+      });
       rzp.open();
     } catch (err: any) {
       toast.error(err.message || 'Something went wrong');

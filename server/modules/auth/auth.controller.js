@@ -236,7 +236,7 @@ exports.refreshToken = async (req, res, next) => {
 exports.verifyDevice = async (req, res, next) => {
     try {
         const { sessionId } = req.body;
-        const user = await User.findById(req.user.userId).select('activeSessionId activeSessions');
+        const user = await User.findById(req.user.userId).select('role activeSessionId activeSessions');
 
         if (!user || !isSessionValid(user, { sessionId, platform: req.user.platform })) {
             return errorResponse(res, 'Session expired. Logged in from another device.', null, 401);

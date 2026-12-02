@@ -629,7 +629,11 @@ export default function ExamAnalysis() {
                     </span>
                     {viewMode === 'solutions' && (
                       <div>
-                        {!isAttempted ? (
+                        {q.reviewUnavailable ? (
+                          <span title="This question was changed after your attempt. Your score above is the one saved when you submitted." className="px-2.5 py-1 bg-gray-100 text-gray-600 text-xs rounded-full font-bold flex items-center gap-1 border border-gray-200">
+                            <AlertCircle className="w-3.5 h-3.5"/> Review unavailable
+                          </span>
+                        ) : !isAttempted ? (
                           <span className="px-2.5 py-1 bg-amber-50 text-amber-700 text-xs rounded-full font-bold flex items-center gap-1 border border-amber-200">
                             <AlertCircle className="w-3.5 h-3.5"/> Skipped in Exam
                           </span>

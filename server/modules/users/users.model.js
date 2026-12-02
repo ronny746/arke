@@ -36,7 +36,9 @@ const userSchema = new mongoose.Schema({
   // One live sign-in per platform (server/modules/auth/session.js).
   activeSessions: {
     app: { type: String, default: null },
-    web: { type: String, default: null }
+    web: { type: String, default: null },
+    // Staff only: their last few website sessions (session.js)
+    webList: { type: [String], default: undefined }
   },
   metadata: { type: mongoose.Schema.Types.Mixed } // Stores role-specific data like student rollNo, teacher bio
 }, { timestamps: true });

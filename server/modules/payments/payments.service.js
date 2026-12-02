@@ -1,5 +1,6 @@
 const easebuzzService = require('./easebuzz.service');
 const razorpayService = require('./razorpay.service');
+const { fromCheckoutError } = require('./razorpay-failure');
 const { FeeRecord, PaymentTransaction } = require('../fees-payments/fees-payments.model');
 const CourseModel = require('../courses/courses.model');
 const BatchModel = require('../batches/batches.model');
@@ -336,6 +337,46 @@ class PaymentsService {
       studentId: targetStudentId,
       message: 'Razorpay payment verified and course enrolled successfully!'
     };
+  }
+
+  /**
+   * Record why a Razorpay checkout attempt failed (browser's
+   * `rzp.on('payment.failed')`). Body: { orderId, error: { code, description,
+   * source, step, reason, metadata: { payment_id, order_id } } }.
+   *
+   * The transaction is marked FAILED so admins see it as a failed payment.
+   * Razorpay lets the student retry on the same order; if a later attempt
+   * succeeds, verify (which only skips SUCCESS) still turns it into SUCCESS.
+   * A transaction that is already SUCCESS is never touched.
+   */
+  async recordRazorpayFailure(reqUser, body = {}) {
+    const error = body.error && typeof body.error === 'object' ? body.error : {};
+    const orderId = String(body.orderId || error.metadata?.order_id || '').trim();
+    if (!orderId || !/^order_[A-Za-z0-9]+$/.test(orderId)) {
+      throw Object.assign(new Error('A valid Razorpay orderId is required.'), { statusCode: 400 });
+    }
+    if (error.metadata?.order_id && error.metadata.order_id !== orderId) {
+      throw Object.assign(new Error('Order id does not match the payment error.'), { statusCode: 400 });
+    }
+
+    const studentId = reqUser?.userId || reqUser?.id || reqUser?._id;
+    const paymentTxn = await PaymentTransaction.findOne({
+      transactionId: orderId,
+      paymentMethod: 'RAZORPAY',
+      studentId
+    });
+    if (!paymentTxn) {
+      throw Object.assign(new Error('Payment order not found.'), { statusCode: 404 });
+    }
+    if (paymentTxn.status === 'SUCCESS') {
+      return { success: true, status: 'SUCCESS', ignored: true };
+    }
+
+    paymentTxn.failureReason = fromCheckoutError(error);
+    paymentTxn.status = 'FAILED';
+    paymentTxn.gatewayStatus = 'failed';
+    await paymentTxn.save();
+    return { success: true, status: 'FAILED', failureReason: paymentTxn.failureReason };
   }
 
   /**

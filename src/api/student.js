@@ -34,6 +34,9 @@ export const studentAPI = {
   
   // Exams
   getExams: () => axiosInstance.get('/exams/student/my-exams'),
+  getFreeTests: () => axiosInstance.get('/exams/student/free-tests'),
+  getNextTest: () => axiosInstance.get('/exams/student/next-test'),
+  getInProgressAttempt: () => axiosInstance.get('/exams/student/in-progress'),
   getExamAnalysis: (id) => axiosInstance.get(`/exams/${id}/analysis`),
   startExam: (id, { lowData = false } = {}) => axiosInstance.post(`/exams/${id}/start`, null, lowData ? { params: { lowData: 1 } } : undefined),
   saveAnswer: (id, data) => axiosInstance.post(`/exams/${id}/save-answer`, data),

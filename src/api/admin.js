@@ -111,6 +111,9 @@ export const adminAPI = {
   recalculateJeePercentile: (id) => axiosInstance.post(`/exams/${id}/recalculate-jee-percentile`),
   recalculateAllJeePercentiles: () => axiosInstance.post('/exams/jee-percentile/recalculate-all'),
   addExamQuestions: (id, data) => axiosInstance.post(`/exams/${id}/questions`, data),
+  updateExamQuestion: (id, questionId, data) => axiosInstance.put(`/exams/${id}/questions/${questionId}`, data),
+  archiveExam: (id, archived = true) => axiosInstance.patch(`/exams/${id}/archive`, { archived }),
+  deleteExam: (id) => axiosInstance.delete(`/exams/${id}`),
   getLiveMonitoringData: (id) => axiosInstance.get(`/exams/${id}/live-monitor`),
 
   // Resources

@@ -57,6 +57,12 @@ export default function ChildExamAnalysis() {
       totalSkipped += (subjectStats[sub].totalQuestions || 0) - (subjectStats[sub].attempted || 0);
     });
   }
+  // The counts saved when the test was submitted win (questions may have changed since).
+  if (typeof data.totalCorrect === 'number') {
+    totalCorrect = data.totalCorrect;
+    totalIncorrect = data.totalWrong ?? totalIncorrect;
+    totalSkipped = data.totalUnattempted ?? totalSkipped;
+  }
 
   return (
     <div className="space-y-6 animate-fade-in p-6">
@@ -239,7 +245,9 @@ export default function ChildExamAnalysis() {
                   </div>
                   <div className="flex flex-col items-end gap-2">
                     <span className="text-sm font-medium text-surface-500 whitespace-nowrap">Marks: {q.marks} | -{q.negativeMarks}</span>
-                    {!isAttempted ? (
+                    {q.reviewUnavailable ? (
+                      <span className="px-2 py-1 bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-400 text-xs rounded-full font-bold flex items-center gap-1"><AlertCircle className="w-3 h-3"/> Review unavailable</span>
+                    ) : !isAttempted ? (
                       <span className="px-2 py-1 bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-400 text-xs rounded-full font-bold flex items-center gap-1"><AlertCircle className="w-3 h-3"/> Skipped</span>
                     ) : isCorrect ? (
                       <span className="px-2 py-1 bg-success/10 text-success text-xs rounded-full font-bold flex items-center gap-1"><CheckCircle className="w-3 h-3"/> Correct (+{q.userAnswer?.marksObtained || q.marks})</span>

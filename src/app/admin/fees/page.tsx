@@ -104,7 +104,10 @@ export default function AdminFeesPage() {
           paymentMethod: item.paymentMethod || 'ONLINE',
           createdAt: item.createdAt || item.dueDate,
           status: item.status === 'PAID' ? 'SUCCESS' : (item.status || 'SUCCESS'),
-          installmentNumber: item.installmentNumber
+          installmentNumber: item.installmentNumber,
+          // Razorpay's reason for a failed attempt (checkout or the
+          // razorpay-failure-reasons script); only on PaymentTransactions.
+          failureReason: item.failureReason || null
         }));
         setTransactions(normalized);
       }
@@ -709,6 +712,24 @@ export default function AdminFeesPage() {
                           {txn.status === 'FAILED' ? <XCircle size={12} /> : null}
                           {txn.status}
                         </span>
+                        {(txn.status === 'FAILED' || txn.status === 'PENDING') && txn.failureReason && (txn.failureReason.description || txn.failureReason.reason || txn.failureReason.code) && (
+                          <div
+                            className="mt-1.5 max-w-[16rem] text-[11px] leading-snug text-rose-700"
+                            title={[
+                              txn.failureReason.code && `Code: ${txn.failureReason.code}`,
+                              txn.failureReason.reason && `Reason: ${txn.failureReason.reason}`,
+                              txn.failureReason.source && `Source: ${txn.failureReason.source}`,
+                              txn.failureReason.step && `Step: ${txn.failureReason.step}`,
+                              txn.failureReason.paymentId && `Payment: ${txn.failureReason.paymentId}`,
+                              txn.failureReason.at && `At: ${new Date(txn.failureReason.at).toLocaleString('en-IN')}`
+                            ].filter(Boolean).join('\n')}
+                          >
+                            <span className="font-semibold">{txn.failureReason.description || txn.failureReason.reason || txn.failureReason.code}</span>
+                            {txn.failureReason.reason && txn.failureReason.description && (
+                              <span className="block font-mono text-[10px] text-rose-500">{txn.failureReason.reason}</span>
+                            )}
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

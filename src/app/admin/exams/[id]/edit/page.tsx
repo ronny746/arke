@@ -101,9 +101,36 @@ export default function ExamBuilder() {
     setEditQuestionState(JSON.parse(JSON.stringify(questions[idx]))); // deep copy
   };
 
-  const saveEdit = () => {
+  // Ids of the questions already saved on this exam: editing one of them
+  // saves just that question (PUT), keeping its id and option ids.
+  const [savedQuestionIds, setSavedQuestionIds] = useState<Set<string>>(new Set());
+  const [savingQuestion, setSavingQuestion] = useState(false);
+
+  const saveEdit = async () => {
+    const qId = editQuestionState?._id ? String(editQuestionState._id) : '';
+    let saved = editQuestionState;
+    if (id && qId && savedQuestionIds.has(qId)) {
+      try {
+        setSavingQuestion(true);
+        const res = await adminAPI.updateExamQuestion(id, qId, editQuestionState);
+        saved = { ...editQuestionState, ...(res.data?.data || {}) };
+        const check: QuestionCheck | undefined = res.data?.questionCheck;
+        if (check && !check.ok) {
+          setQuestionCheck({ title: 'Question saved. Check', check });
+          toast.error('Question saved, but it needs fixing');
+        }
+        else toast.success('Question saved');
+      } catch (error: any) {
+        toast.error(error?.response?.data?.message || 'Failed to save question');
+        return;
+      } finally {
+        setSavingQuestion(false);
+      }
+    } else {
+      toast('Question updated here. Use "Confirm & Save Questions to Exam" to save it to the exam.');
+    }
     const updated = [...questions];
-    updated[editingIndex] = editQuestionState;
+    updated[editingIndex] = saved;
     setQuestions(updated);
     setEditingIndex(-1);
     setEditQuestionState(null);
@@ -347,6 +374,7 @@ export default function ExamBuilder() {
         security: data.exam.security
       });
       setQuestions(data.questions || []);
+      setSavedQuestionIds(new Set((data.questions || []).map((q: any) => String(q._id))));
     } catch (error) {
       toast.error('Failed to load exam details');
     } finally {
@@ -1280,7 +1308,9 @@ export default function ExamBuilder() {
                                   </div>
                                   <div className="flex gap-2 justify-end">
                                     <Button variant="ghost" size="sm" onClick={cancelEdit}>Cancel</Button>
-                                    <Button variant="primary" size="sm" onClick={saveEdit}>Save Question</Button>
+                                    <Button variant="primary" size="sm" onClick={saveEdit} disabled={savingQuestion}>
+                                      {savingQuestion ? 'Saving...' : 'Save question'}
+                                    </Button>
                                   </div>
                                 </div>
                               ) : (

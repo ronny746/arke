@@ -146,6 +146,26 @@ function RazorpayPaymentModal({ course, onClose, onAuthError }: { course: any; o
       };
 
       const rzp = new (window as any).Razorpay(options);
+      rzp.on('payment.failed', (resp: any) => {
+        const error = resp?.error || {};
+        // Fire-and-forget: record the failure; never block the student on it.
+        fetch('/api/v1/payments/razorpay/failed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            orderId: data.orderId,
+            error: {
+              code: error.code,
+              description: error.description,
+              source: error.source,
+              step: error.step,
+              reason: error.reason,
+              metadata: error.metadata,
+            },
+          }),
+        }).catch(() => {});
+        toast.error(error.description ? `Payment failed: ${error.description}` : 'Payment failed. Please try again.');
+      });
       rzp.open();
     } catch (err: any) {
       toast.error(err.message || 'Something went wrong');
@@ -300,9 +320,11 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
       .finally(() => setLoadingOtherCourses(false));
   }, []);
 
-  // Check enrollment
+  // Check enrollment. Compare against the loaded course's _id: on the
+  // /explore-courses/<slug> route `id` is the slug, not the course id.
+  const courseId = course?._id ? String(course._id) : '';
   useEffect(() => {
-    if (!id || !user) return;
+    if (!courseId || !user) return;
     const token = localStorage.getItem('token');
     if (!token) return;
 
@@ -311,17 +333,16 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
     })
       .then(res => res.json())
       .then(data => {
-        if (data.success && data.data) {
-          const isUserEnrolled = data.data.some((batch: any) => 
-            batch.courseId?._id === id || batch.courseId === id
-          );
-          if (isUserEnrolled) {
-            setIsEnrolled(true);
-          }
+        if (data.success && Array.isArray(data.data)) {
+          const isUserEnrolled = data.data.some((batch: any) => {
+            const batchCourseId = typeof batch.courseId === 'object' ? batch.courseId?._id : batch.courseId;
+            return batchCourseId && String(batchCourseId) === courseId;
+          });
+          setIsEnrolled(isUserEnrolled);
         }
       })
       .catch(console.error);
-  }, [id, user]);
+  }, [courseId, user]);
 
   // Load Exams for test series
   useEffect(() => {
@@ -363,10 +384,14 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
 
   const showTests = () => {
     setActiveTab('test-series');
-    requestAnimationFrame(() => {
+    // The tab renders on the next commit; retry briefly until it is there.
+    let tries = 0;
+    const scroll = () => {
       const el = testsSectionRef.current;
       if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 140, behavior: 'smooth' });
-    });
+      else if (tries++ < 10) window.setTimeout(scroll, 30);
+    };
+    requestAnimationFrame(scroll);
   };
 
   // After login on this page: open the test the student tapped, otherwise
@@ -494,10 +519,48 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
 
   const syllabusChapters = getDynamicSyllabus(course);
 
+  const isShaktiSeries = /shakti/i.test(course?.name || '') || /shakti/i.test(course?.tag || '');
+  // A test-series course sells tests only: no live classes, videos, notes or
+  // doubt desk. Its page must use test-series wording only.
+  const courseAccess = course?.access || {};
+  const isTestSeries = isShaktiSeries
+    || Boolean(courseAccess.testSeries && !courseAccess.liveClasses && !courseAccess.studyMaterials);
+  const hasRealDates = Boolean(course.startDate && course.endDate);
+  const endDateStr = course.endDate
+    ? new Date(course.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+    : '';
+  const freeExams = exams.filter((e) => e.accessMode === 'FREE');
+
   // Dynamic FAQs calculation
   const getDynamicFaqs = (c: any) => {
     if (c?.faqs && Array.isArray(c.faqs) && c.faqs.length > 0) {
       return c.faqs;
+    }
+
+    if (isTestSeries) {
+      const examName = c?.targetExam || 'JEE Main';
+      return [
+        {
+          q: `What tests are included in ${c?.name || 'this test series'}?`,
+          a: `Chapter tests, full-syllabus part tests and full-length mocks, all in the ${examName} computer-based pattern.`
+        },
+        {
+          q: 'When can I take the tests?',
+          a: 'Each test opens on its scheduled date. After enrolling you get instant access to every test that is live, and the rest unlock on their dates.'
+        },
+        {
+          q: 'What do I get after each test?',
+          a: `Your score, expected ${examName} percentile, detailed solutions for every question and a chapter-wise analysis of where you lost marks.`
+        },
+        {
+          q: 'Are there free tests I can try first?',
+          a: 'Yes. Free tests are marked FREE on this page. Log in and start them without paying.'
+        },
+        {
+          q: 'Can I take the tests on my phone?',
+          a: 'Yes. Tests run in the browser on phone, tablet or computer. A stable internet connection is recommended.'
+        }
+      ];
     }
 
     const courseName = c?.name || 'this batch';
@@ -542,6 +605,32 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
   const getDynamicDeliverables = (c: any) => {
     const access = c?.access || {};
     const deliverables = [];
+
+    if (isTestSeries) {
+      const examName = c?.targetExam || 'JEE Main';
+      return [
+        {
+          icon: <Trophy size={20} />,
+          title: 'Full syllabus Part tests & Full mocks',
+          desc: `Chapter tests, part tests and full mocks in the exact ${examName} computer-based pattern.`
+        },
+        {
+          icon: <Sparkles size={20} />,
+          title: `Expected ${examName} percentile after every test`,
+          desc: 'See where your score stands right after you submit each test.'
+        },
+        {
+          icon: <FileCheck size={20} />,
+          title: 'Detailed solutions',
+          desc: 'Step-by-step solutions for every question, available after you submit.'
+        },
+        {
+          icon: <Layers size={20} />,
+          title: 'Chapter-wise analysis',
+          desc: 'Find the chapters where you lose marks and what to revise next.'
+        }
+      ];
+    }
 
     deliverables.push({
       icon: <Video size={20} />,
@@ -591,11 +680,18 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
   };
 
   const batchDeliverables = getDynamicDeliverables(course);
-  const isShaktiSeries = /shakti/i.test(course?.name || '') || /shakti/i.test(course?.tag || '');
 
   // Dynamic Features List
   const dynamicFeatures = (course.features && course.features.length > 0)
     ? course.features
+    : isTestSeries
+    ? [
+        'Full syllabus Part tests & Full mocks',
+        `Expected ${course.targetExam || 'JEE Main'} percentile after every test`,
+        'Detailed solutions for every question',
+        'Chapter-wise analysis after each test',
+        'Instant access to all tests'
+      ]
     : [
         `Complete ${course.targetExam || 'Exam'} syllabus coverage from scratch to advanced level`,
         `Interactive Live Classes & 24/7 HD Recorded Video Library`,
@@ -756,10 +852,17 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                     <span>{chip}</span>
                   </div>
                 ))}
-                <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
-                  <Clock size={14} className="text-[#C99A2E]" />
-                  <span>Duration: <strong className="text-white">{durationStr}</strong></span>
-                </div>
+                {!isTestSeries ? (
+                  <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
+                    <Clock size={14} className="text-[#C99A2E]" />
+                    <span>Duration: <strong className="text-white">{durationStr}</strong></span>
+                  </div>
+                ) : hasRealDates ? (
+                  <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
+                    <Clock size={14} className="text-[#C99A2E]" />
+                    <span>Ends: <strong className="text-white">{endDateStr}</strong></span>
+                  </div>
+                ) : null}
                 {course.startDate && (
                   <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
                     <Sparkles size={14} className="text-[#C99A2E]" />
@@ -767,20 +870,27 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                   </div>
                 )}
                 <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
-                  <Video size={14} className="text-[#C99A2E]" />
-                  <span>Live & Recorded Lectures</span>
+                  {isTestSeries ? <FileCheck size={14} className="text-[#C99A2E]" /> : <Video size={14} className="text-[#C99A2E]" />}
+                  <span>{isTestSeries ? 'Part tests & Full mocks' : 'Live & Recorded Lectures'}</span>
                 </div>
               </div>
             </div>
 
             {/* Quick Hero CTA for Enrolled users */}
             {isEnrolled && (
-              <div className="lg:self-center shrink-0">
+              <div className="lg:self-center shrink-0 flex flex-col sm:flex-row lg:flex-col gap-2.5">
                 <button
-                  onClick={() => router.push(`/student/batches`)}
-                  className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm transition-all shadow-lg flex items-center gap-2"
+                  onClick={showTests}
+                  className="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm transition-all shadow-lg flex items-center justify-center gap-2"
                 >
                   <Play size={18} fill="currentColor" />
+                  <span>Go to tests</span>
+                </button>
+                <button
+                  onClick={() => router.push(`/student/batches`)}
+                  className="px-6 py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-bold text-sm transition-all flex items-center justify-center gap-2"
+                >
+                  <Layers size={16} />
                   <span>Go to My Classroom</span>
                 </button>
               </div>
@@ -879,6 +989,55 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                     {course.description || "The ultimate preparation program carefully designed by top educators to help you achieve top ranks in competitive examinations with comprehensive concept coverage, daily problem solving, and rigorous national mock tests."}
                   </p>
                 </div>
+
+                {freeExams.length > 0 && (
+                  <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200/80 shadow-sm">
+                    <div className="flex items-center justify-between gap-3 mb-5">
+                      <h2 className="text-xl font-black text-[#0B132B] flex items-center gap-2.5">
+                        <span className="w-2.5 h-6 bg-[#C99A2E] rounded-full inline-block"></span>
+                        Free tests
+                      </h2>
+                      <button
+                        onClick={showTests}
+                        className="text-xs font-bold text-[#0B132B] hover:text-[#C99A2E] transition-colors flex items-center gap-1"
+                      >
+                        <span>All tests</span>
+                        <ArrowRight size={14} />
+                      </button>
+                    </div>
+                    <div className="space-y-3">
+                      {freeExams.map((exam: any) => (
+                        <div key={exam._id} className="p-4 rounded-2xl bg-gray-50 border border-gray-200/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white">Free</span>
+                            <h4 className="font-black text-gray-900 text-sm sm:text-base leading-snug">{exam.title || exam.name}</h4>
+                            <p className="text-xs text-gray-500 font-medium">
+                              {exam.settings?.durationMinutes || exam.duration ? `⏱ ${exam.settings?.durationMinutes || exam.duration} Mins` : ''}
+                              {exam.totalQuestions ? ` • ❓ ${exam.totalQuestions} Questions` : ''}
+                            </p>
+                          </div>
+                          {['SUBMITTED', 'AUTO_SUBMITTED'].includes(exam.submissionStatus) ? (
+                            <button
+                              onClick={() => router.push(`/student/exams/${exam._id}/analysis`)}
+                              className="w-full sm:w-auto shrink-0 px-5 py-2.5 rounded-xl bg-white border border-gray-200 hover:border-[#0B132B] text-[#0B132B] font-black text-xs transition-all flex items-center justify-center gap-1.5"
+                            >
+                              <span>View result</span>
+                              <ArrowRight size={14} />
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => handleExamAccess(exam)}
+                              className="w-full sm:w-auto shrink-0 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs transition-all flex items-center justify-center gap-1.5"
+                            >
+                              <span>{!user ? 'Login to Start Free' : exam.submissionStatus === 'IN_PROGRESS' ? 'Continue test' : 'Start free test'}</span>
+                              <ArrowRight size={14} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {isShaktiSeries && (
                   <ShaktiPlanner onEnroll={() => handleBuyClick()} isEnrolled={isEnrolled} />
@@ -1065,18 +1224,22 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                     <div>
                       <h2 className="text-xl font-black text-[#0B132B] flex items-center gap-2.5">
                         <span className="w-2.5 h-6 bg-[#C99A2E] rounded-full inline-block"></span>
-                        Mock Tests & All India Test Series (AITS)
+                        {isTestSeries ? 'Full syllabus Part tests & Full mocks' : 'Mock Tests & All India Test Series (AITS)'}
                       </h2>
                       <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
-                        Full NTA Computer Based Test (CBT) simulator with instant All India Rank and AI analysis.
+                        {isTestSeries
+                          ? `NTA-style computer-based tests with expected ${course.targetExam || 'JEE Main'} percentile, detailed solutions and chapter-wise analysis.`
+                          : 'Full NTA Computer Based Test (CBT) simulator with instant All India Rank and AI analysis.'}
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
-                        Included Free with Batch
-                      </span>
-                    </div>
+                    {!isTestSeries && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200">
+                          Included Free with Batch
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {loadingExams ? (
@@ -1100,7 +1263,7 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                                 Test #{idx + 1}
                               </span>
                               {exam.accessMode === 'FREE' ? (
-                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">Free</span>
+                                <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-emerald-600 text-white">Free</span>
                               ) : !isEnrolled ? (
                                 <span className="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-amber-50 text-amber-800 border border-amber-200 inline-flex items-center gap-1"><Lock size={10} /> Locked</span>
                               ) : null}
@@ -1309,6 +1472,7 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
               so keep price + the same action pinned to the bottom of the screen. */}
           <div className="lg:hidden fixed inset-x-0 bottom-0 z-50 border-t border-gray-200 bg-white/95 backdrop-blur px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(11,19,43,0.08)]">
             <div className="mx-auto flex max-w-3xl items-center gap-3">
+              {!isEnrolled && (
               <div className="min-w-0 shrink-0">
                 <div className="flex items-baseline gap-1.5">
                   {course.actualFee && course.actualFee > course.fee && (
@@ -1320,14 +1484,23 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                   <span className="text-[11px] font-bold text-emerald-700">{discountPercent}% OFF</span>
                 )}
               </div>
+              )}
               {isEnrolled ? (
-                <button
-                  onClick={() => router.push(`/student/batches`)}
-                  className="flex-1 rounded-xl py-3 text-sm font-bold text-white flex items-center justify-center gap-2"
-                  style={{ background: 'linear-gradient(135deg, #10B981, #059669)' }}
-                >
-                  <Play size={16} fill="currentColor" /> Go to My Classroom
-                </button>
+                <>
+                  <button
+                    onClick={showTests}
+                    className="flex-1 rounded-xl py-3 text-sm font-bold text-white flex items-center justify-center gap-2"
+                    style={{ background: 'linear-gradient(135deg, #10B981, #059669)' }}
+                  >
+                    <Play size={16} fill="currentColor" /> Go to tests
+                  </button>
+                  <button
+                    onClick={() => router.push(`/student/batches`)}
+                    className="shrink-0 rounded-xl border border-gray-200 px-4 py-3 text-sm font-bold text-[#0B132B] flex items-center justify-center gap-1.5"
+                  >
+                    <Layers size={16} /> Classroom
+                  </button>
+                </>
               ) : profileIncomplete ? (
                 <button
                   onClick={() => router.push(`/${user?.role || 'student'}/profile`)}
@@ -1357,7 +1530,16 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
               <div className="h-2.5 bg-gradient-to-r from-[#0B132B] via-[#C99A2E] to-[#0B132B]" />
 
               <div className="p-6 sm:p-7">
-                {/* Pricing Display */}
+                {/* Pricing Display (hidden once the student is enrolled) */}
+                {isEnrolled ? (
+                  <div className="mb-6 flex items-center gap-3 rounded-2xl bg-emerald-50 border border-emerald-200 p-4">
+                    <CheckCircle2 size={22} className="text-emerald-600 shrink-0" />
+                    <div>
+                      <p className="text-sm font-black text-emerald-900">You are enrolled</p>
+                      <p className="text-[11px] font-medium text-emerald-800">{isTestSeries ? 'All tests in this series are unlocked for you.' : 'Your classroom and tests are unlocked.'}</p>
+                    </div>
+                  </div>
+                ) : (
                 <div className="mb-6">
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-xs font-black uppercase tracking-wider text-gray-400">Total Course Fee</span>
@@ -1381,15 +1563,25 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                   </div>
                   <p className="text-[11px] text-gray-500 mt-1 font-medium">Inclusive of all taxes & test series access</p>
                 </div>
+                )}
 
                 {/* Batch Checklist */}
                 <div className="space-y-3 py-4 border-y border-gray-100 mb-6">
-                  <div className="flex items-center justify-between text-xs font-medium text-gray-600">
-                    <span className="flex items-center gap-2">
-                      <Clock size={15} className="text-[#C99A2E]" /> Validity
-                    </span>
-                    <span className="font-bold text-gray-900">{durationStr}</span>
-                  </div>
+                  {!isTestSeries ? (
+                    <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                      <span className="flex items-center gap-2">
+                        <Clock size={15} className="text-[#C99A2E]" /> Validity
+                      </span>
+                      <span className="font-bold text-gray-900">{durationStr}</span>
+                    </div>
+                  ) : hasRealDates ? (
+                    <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                      <span className="flex items-center gap-2">
+                        <Clock size={15} className="text-[#C99A2E]" /> Series ends
+                      </span>
+                      <span className="font-bold text-gray-900">{endDateStr}</span>
+                    </div>
+                  ) : null}
 
                   <div className="flex items-center justify-between text-xs font-medium text-gray-600">
                     <span className="flex items-center gap-2">
@@ -1398,31 +1590,65 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                     <span className="font-bold text-gray-900">{course.targetExam || 'General'}</span>
                   </div>
 
-                  <div className="flex items-center justify-between text-xs font-medium text-gray-600">
-                    <span className="flex items-center gap-2">
-                      <FileCheck size={15} className="text-[#C99A2E]" /> AITS Mock Tests
-                    </span>
-                    <span className="font-bold text-emerald-700">Included (Free)</span>
-                  </div>
+                  {isTestSeries ? (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                        <span className="flex items-center gap-2">
+                          <FileCheck size={15} className="text-[#C99A2E]" /> Part tests & Full mocks
+                        </span>
+                        <span className="font-bold text-emerald-700">Included</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                        <span className="flex items-center gap-2">
+                          <Sparkles size={15} className="text-[#C99A2E]" /> Expected percentile
+                        </span>
+                        <span className="font-bold text-gray-900">After every test</span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                        <span className="flex items-center gap-2">
+                          <Layers size={15} className="text-[#C99A2E]" /> Solutions & analysis
+                        </span>
+                        <span className="font-bold text-gray-900">Chapter-wise</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                        <span className="flex items-center gap-2">
+                          <FileCheck size={15} className="text-[#C99A2E]" /> AITS Mock Tests
+                        </span>
+                        <span className="font-bold text-emerald-700">Included (Free)</span>
+                      </div>
 
-                  <div className="flex items-center justify-between text-xs font-medium text-gray-600">
-                    <span className="flex items-center gap-2">
-                      <MessageSquare size={15} className="text-[#C99A2E]" /> Doubt Support
-                    </span>
-                    <span className="font-bold text-gray-900">24/7 Portal</span>
-                  </div>
+                      <div className="flex items-center justify-between text-xs font-medium text-gray-600">
+                        <span className="flex items-center gap-2">
+                          <MessageSquare size={15} className="text-[#C99A2E]" /> Doubt Support
+                        </span>
+                        <span className="font-bold text-gray-900">24/7 Portal</span>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Primary Action Button */}
                 {isEnrolled ? (
-                  <button 
-                    onClick={() => router.push(`/student/batches`)}
-                    className="w-full py-4 rounded-2xl text-white font-black text-base shadow-xl flex items-center justify-center gap-2 transition-transform hover:scale-[1.01] active:scale-[0.99]"
-                    style={{ background: 'linear-gradient(135deg, #10B981, #059669)' }}
-                  >
-                    <Play size={18} fill="currentColor" />
-                    <span>Go to My Classroom</span>
-                  </button>
+                  <div className="space-y-2.5">
+                    <button 
+                      onClick={showTests}
+                      className="w-full py-4 rounded-2xl text-white font-black text-base shadow-xl flex items-center justify-center gap-2 transition-transform hover:scale-[1.01] active:scale-[0.99]"
+                      style={{ background: 'linear-gradient(135deg, #10B981, #059669)' }}
+                    >
+                      <Play size={18} fill="currentColor" />
+                      <span>Go to tests</span>
+                    </button>
+                    <button 
+                      onClick={() => router.push(`/student/batches`)}
+                      className="w-full py-3 rounded-2xl border border-gray-200 hover:border-[#0B132B] text-[#0B132B] font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+                    >
+                      <Layers size={16} />
+                      <span>Go to My Classroom</span>
+                    </button>
+                  </div>
                 ) : profileIncomplete ? (
                   <button 
                     onClick={() => router.push(`/${user.role || 'student'}/profile`)}
@@ -1449,7 +1675,9 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                     <Shield size={13} /> 100% Secure Checkout via Razorpay Gateway
                   </p>
                   <p className="text-[10px] text-center text-gray-400">
-                    Instant access to live classes, recorded vault & DPPs upon enrollment.
+                    {isTestSeries
+                      ? 'Instant access to all tests upon enrollment.'
+                      : 'Instant access to live classes, recorded vault & DPPs upon enrollment.'}
                   </p>
                 </div>
 

@@ -33,6 +33,20 @@ router.put(
   ExamController.updateExam
 );
 
+// Archive / unarchive an exam ({ archived: true|false }) — admins only
+router.patch(
+  '/:id/archive',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.archiveExam
+);
+
+// Delete an exam with no attempts (409 otherwise: archive it instead) — admins only
+router.delete(
+  '/:id',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.deleteExam
+);
+
 // Upload summary: question counts and broken questions (4 options / 1 answer, whole-number integers)
 router.get(
   '/:id/question-check',
@@ -74,6 +88,13 @@ router.post(
   '/:id/questions',
   requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
   ExamController.addQuestions
+);
+
+// Update one question in place (keeps its id and option ids)
+router.put(
+  '/:id/questions/:questionId',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
+  ExamController.updateQuestion
 );
 
 // Get Exam Details (Admin)

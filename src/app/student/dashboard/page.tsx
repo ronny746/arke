@@ -26,6 +26,7 @@ import { studentAPI } from '@/api/index.js';
 
 import StudentPerformanceCard from '@/components/StudentPerformanceCard';
 import { BannerCarousel } from '@/components/BannerCarousel';
+import { NextTestCard, FreeTestsSection } from '@/components/student/StudentTestsPanel';
 
 const EXAM_GOALS = [
   { id: "NEET", title: "NEET UG", tagline: "Medical Entrance" },
@@ -483,12 +484,18 @@ export default function StudentDashboard() {
         </section>
       )}
 
+      {/* Next test (and an open attempt to continue) */}
+      <NextTestCard />
+
       {/* Promotional Banners Carousel */}
       <BannerCarousel />
 
       {mentorSessions.length > 0 && (
         <MentorSessionCard sessions={mentorSessions} currentTime={currentTime} />
       )}
+
+      {/* Free tests open to every student */}
+      <FreeTestsSection />
 
       {/* Student Performance Card */}
       <StudentPerformanceCard />

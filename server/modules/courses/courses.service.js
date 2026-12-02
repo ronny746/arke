@@ -14,10 +14,10 @@ async function validateLibrarySubjects(payload, instituteId) {
   if (!Array.isArray(payload.subjects) || !payload.subjects.length) return;
   const ids = payload.subjects.map(subject => subject.librarySubjectId).filter(Boolean).map(String);
   if (ids.length !== payload.subjects.length || new Set(ids).size !== ids.length) {
-    throw new Error('Select each course subject from the Subject Library exactly once.');
+    throw httpError('Select each course subject from the Subject Library exactly once.', 400);
   }
   const count = await SubjectModel.countDocuments({ _id: { $in: ids }, instituteId, isLibrarySubject: true, isActive: true });
-  if (count !== ids.length) throw new Error('One or more selected subjects are no longer available in the Subject Library.');
+  if (count !== ids.length) throw httpError('One or more selected subjects are no longer available in the Subject Library.', 400);
 }
 
 async function validateSubjectTeachers(payload, instituteId) {
@@ -36,7 +36,7 @@ async function validateSubjectTeachers(payload, instituteId) {
   });
 
   if (matchingTeachers !== teacherIds.length) {
-    throw new Error('Each subject teacher must be an active teacher in this institute.');
+    throw httpError('Each subject teacher must be an active teacher in this institute.', 400);
   }
 }
 
@@ -65,11 +65,11 @@ exports.createCourse = async (reqUser, payload) => {
   if (reqUser.role === 'admin' && !instituteId) {
     const institutes = await InstituteModel.find({ isActive: true }).select('_id').limit(2);
     if (institutes.length !== 1) {
-      throw new Error('Select an institute before creating a course.');
+      throw httpError('Select an institute before creating a course.', 400);
     }
     instituteId = institutes[0]._id;
   }
-  if (!instituteId) throw new Error('An institute is required before creating a course.');
+  if (!instituteId) throw httpError('An institute is required before creating a course.', 400);
   const existingCourse = await CourseModel.exists({ instituteId, name: payload.name });
   if (existingCourse) throw duplicateCourseNameError();
   await validateSubjectTeachers(payload, instituteId);
@@ -80,7 +80,13 @@ exports.createCourse = async (reqUser, payload) => {
     slug: payload.slug || slugifyCourseName(payload.name),
     instituteId
   });
-  return await course.save();
+  try {
+    return await course.save();
+  } catch (error) {
+    // A missing/invalid field is the admin's input, not a server fault.
+    if (error?.name === 'ValidationError' || error?.name === 'CastError') error.statusCode = error.statusCode || 400;
+    throw error;
+  }
 };
 
 exports.getCourses = async (reqUser, filters = {}) => {
