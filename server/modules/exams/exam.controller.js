@@ -589,15 +589,23 @@ exports.getLiveMonitoringData = async (req, res) => {
 exports.getStudentExams = async (req, res) => {
   try {
     const Batch = require('../batches/batches.model');
-    const studentClasses = await Batch.find({ students: req.user.userId }).select('_id');
-    const classIds = studentClasses.map(c => c._id);
+    const { hasFeatureAccess } = require('../../middlewares/contentAccess.middleware');
+    const hasTestSeries = await hasFeatureAccess(req.user.userId, 'testSeries');
+
+    // FREE tests are open to every signed-in student of the institute; batch
+    // tests only when the student's plan includes the test series.
+    const or = [{ accessMode: 'FREE' }];
+    if (hasTestSeries) {
+      const studentClasses = await Batch.find({ students: req.user.userId }).select('_id');
+      or.push({ assignedBatches: { $in: studentClasses.map(c => c._id) } });
+    }
 
     const exams = await Exam.find({
       institute: req.user.instituteId,
       status: 'PUBLISHED',
-      assignedBatches: { $in: classIds }
+      $or: or
     })
-    .select('title settings security status totalQuestions totalMarks examType assignedBatches')
+    .select('title settings security status totalQuestions totalMarks examType assignedBatches accessMode accessPrice')
     .sort({ 'settings.startTime': 1 });
 
     const ExamSubmission = require('./exam-submission.model');
@@ -1312,40 +1320,66 @@ exports.getQuestionCheck = async (req, res) => {
   }
 };
 
+// Work out every saved Expected JEE Main percentile of one paper again.
+// Returns how many attempts were updated.
+const recalcExamPercentiles = async (exam, config) => {
+  const ExamSubmission = require('./exam-submission.model');
+  const questions = await ExamQuestion.find({ exam: exam._id }).select('marks').lean();
+  const totalMarks = questions.reduce((sum, q) => sum + (Number(q.marks ?? 4) || 0), 0);
+
+  const submissions = await ExamSubmission.find({
+    exam: exam._id,
+    status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
+  }).select('score').lean();
+
+  const ops = submissions.map((sub) => {
+    const { level, percentile } = workOutExpectedPercentile(exam, sub.score, totalMarks, config);
+    return {
+      updateOne: {
+        filter: { _id: sub._id },
+        update: percentile === null
+          ? { $unset: { expectedJeePercentile: 1 }, $set: { expectedJeeLevel: level } }
+          : { $set: { expectedJeePercentile: percentile, expectedJeeLevel: level } },
+      },
+    };
+  });
+  if (ops.length) await ExamSubmission.bulkWrite(ops);
+  return ops.length;
+};
+
 // Admin "Re-run": after a paper's level or the JEE table changes, work out
 // every saved Expected JEE Main percentile of this paper again.
 exports.recalculateJeePercentiles = async (req, res) => {
   try {
-    const ExamSubmission = require('./exam-submission.model');
     const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('title jeeLevel').lean();
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
-
-    const questions = await ExamQuestion.find({ exam: exam._id }).select('marks').lean();
-    const totalMarks = questions.reduce((sum, q) => sum + (Number(q.marks ?? 4) || 0), 0);
     const config = await getJeePercentileConfig(req.user.instituteId);
-
-    const submissions = await ExamSubmission.find({
-      exam: exam._id,
-      status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
-    }).select('score').lean();
-
-    const ops = submissions.map((sub) => {
-      const { level, percentile } = workOutExpectedPercentile(exam, sub.score, totalMarks, config);
-      return {
-        updateOne: {
-          filter: { _id: sub._id },
-          update: percentile === null
-            ? { $unset: { expectedJeePercentile: 1 }, $set: { expectedJeeLevel: level } }
-            : { $set: { expectedJeePercentile: percentile, expectedJeeLevel: level } },
-        },
-      };
-    });
-    if (ops.length) await ExamSubmission.bulkWrite(ops);
-
+    const updated = await recalcExamPercentiles(exam, config);
     res.status(200).json({
       success: true,
       message: 'Expected JEE Main percentiles recalculated',
-      data: { updated: ops.length, jeeLevel: resolveLevel(exam) },
+      data: { updated, jeeLevel: resolveLevel(exam) },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// System Settings "Re-run all": every paper of the institute, e.g. after the
+// JEE table or a level number changed, or to fill in attempts saved before
+// percentiles were stored.
+exports.recalculateAllJeePercentiles = async (req, res) => {
+  try {
+    const exams = await Exam.find({ institute: req.user.instituteId }).select('title jeeLevel').lean();
+    const config = await getJeePercentileConfig(req.user.instituteId);
+    let updated = 0;
+    for (const exam of exams) {
+      updated += await recalcExamPercentiles(exam, config);
+    }
+    res.status(200).json({
+      success: true,
+      message: 'Expected JEE Main percentiles recalculated for all tests',
+      data: { exams: exams.length, updated },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

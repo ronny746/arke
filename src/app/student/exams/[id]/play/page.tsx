@@ -27,7 +27,7 @@ export default function ExamPlayer() {
   const [currentQIdx, setCurrentQIdx] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [activeSubject, setActiveSubject] = useState(null);
-  const [isMobile, setIsMobile] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [zoomedImage, setZoomedImage] = useState(null);
@@ -97,7 +97,7 @@ export default function ExamPlayer() {
     }, 'image/jpeg', 0.5);
   };
 
-  const handleAutoSubmit = useCallback(async () => {
+  const handleAutoSubmit = useCallback(async (reason = 'time') => {
     if (submitting) return;
     setSubmitting(true);
     clearInterval(timerRef.current);
@@ -106,7 +106,9 @@ export default function ExamPlayer() {
     try {
       await studentAPI.submitExam(id, { isAutoSubmit: true, violations });
       setSubmitted(true);
-      toast.success('Time is up! Exam auto-submitted. (Time khatam, test apne aap submit ho gaya.)');
+      toast.success(reason === 'violations'
+        ? 'Exam submitted after too many warnings. (Warnings poori ho gayi, test submit ho gaya.)'
+        : 'Time is up! Exam auto-submitted. (Time khatam, test apne aap submit ho gaya.)');
       cleanupSecurity();
       router.push('/student/exams');
     } catch (e) {
@@ -188,13 +190,6 @@ export default function ExamPlayer() {
   }, [id]);
 
   useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
-
-  useEffect(() => {
     if (!examState || submitting) return;
 
     const handleVisibilityChange = () => {
@@ -207,7 +202,7 @@ export default function ExamPlayer() {
 
         if (examState.security.maxTabSwitchesAllowed && newViolations.tabSwitches >= examState.security.maxTabSwitchesAllowed) {
           toast.error('Maximum violations reached. Auto-submitting exam. (Warnings poori ho gayi, test submit ho raha hai.)');
-          handleAutoSubmit();
+          handleAutoSubmit('violations');
         }
       }
     };
@@ -475,23 +470,8 @@ export default function ExamPlayer() {
     return `${pad(m)}:${pad(s)}`;
   };
 
-  useEffect(() => {
-    const handleBeforeUnload = () => {
-      if (!submitted && !submitting) {
-        fetch(import.meta.env.VITE_API_BASE_URL + `/student/exams/${id}/submit`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${localStorage.getItem('token')}`
-          },
-          body: JSON.stringify({ isAutoSubmit: true, violations }),
-          keepalive: true
-        }).catch(() => {});
-      }
-    };
-    window.addEventListener('beforeunload', handleBeforeUnload);
-    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [id, submitted, submitting, violations]);
+  // Closing or reloading the page does not submit: the attempt stays open and
+  // continues with the server's time left when the student comes back.
 
   const handleManualSubmit = () => {
     if (submitting) return;
@@ -520,17 +500,6 @@ export default function ExamPlayer() {
 
   if (loading) {
     return <div className="flex justify-center items-center h-screen bg-gray-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div></div>;
-  }
-
-  if (isMobile) {
-    return (
-      <div className="flex flex-col justify-center items-center h-screen bg-gray-900 text-white p-6 text-center space-y-6">
-        <ShieldAlert className="w-20 h-20 text-danger-500" />
-        <h1 className="text-3xl font-bold">Mobile Access Restricted</h1>
-        <p className="text-gray-300 max-w-md">This test cannot be taken on a mobile device. Please switch to a laptop, desktop, or a device with a larger screen to start the test.</p>
-        <Button variant="primary" size="lg" onClick={() => router.push('/student/exams')}>Go Back</Button>
-      </div>
-    );
   }
 
   if (examState?.security?.requireFullScreen && !isFullscreen) {
@@ -595,9 +564,22 @@ export default function ExamPlayer() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full overflow-hidden border-r border-gray-300">
         {/* Top Header */}
-        <header className="bg-[#1c75b8] text-white h-[60px] flex items-center px-6 z-10 flex-shrink-0">
-          <div className="font-bold text-xl truncate w-full tracking-wide">
+        <header className="bg-[#1c75b8] text-white h-[56px] lg:h-[60px] flex items-center gap-2 px-3 lg:px-6 z-10 flex-shrink-0">
+          <div className="font-bold text-base lg:text-xl truncate flex-1 min-w-0 tracking-wide">
              {examState.settings.title || 'Online Assessment'}
+          </div>
+          {/* Phones and tablets: timer and the question palette live here */}
+          <div className="lg:hidden flex items-center gap-2 shrink-0">
+            <span className="bg-white/15 font-bold font-mono px-2 py-1 rounded text-sm tracking-wider" aria-label="Time left">
+              {formatTime(timeLeft)}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="bg-white text-[#1c75b8] font-bold text-xs px-3 py-1.5 rounded uppercase"
+            >
+              Questions
+            </button>
           </div>
         </header>
 
@@ -613,7 +595,7 @@ export default function ExamPlayer() {
            <div 
              key={refreshKey} 
              onClickCapture={handleContentClick}
-             className={`p-6 relative z-10 flex flex-col h-full transition-opacity duration-300 ${isRefreshing ? 'opacity-20' : 'opacity-100'}`}
+             className={`p-3 sm:p-6 relative z-10 flex flex-col h-full transition-opacity duration-300 ${isRefreshing ? 'opacity-20' : 'opacity-100'}`}
            >
               <div className="flex justify-between items-center border-b border-gray-200 pb-3 mb-5">
                 <div className="flex items-center gap-3">
@@ -628,7 +610,7 @@ export default function ExamPlayer() {
                     <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
                   </button>
                 </div>
-                <div className="flex gap-4 text-sm font-bold bg-gray-100 px-3 py-1 rounded">
+                <div className="flex gap-2 sm:gap-4 text-xs sm:text-sm font-bold bg-gray-100 px-2 sm:px-3 py-1 rounded">
                   <span className="text-green-700">+{currentQuestion.marks || 4} Marks</span>
                   <span className="text-red-700">-{currentQuestion.negativeMarks || 1} Marks</span>
                 </div>
@@ -644,7 +626,7 @@ export default function ExamPlayer() {
 
               {/* Question Input / Options based on question type */}
               {(!currentQuestion.options || currentQuestion.options.length === 0 || ['INTEGER', 'NUMERICAL', 'FILL_BLANKS', 'SUBJECTIVE'].includes(currentQuestion.type)) ? (
-                <div className="max-w-md ml-4 p-5 bg-white rounded-xl border border-gray-300 shadow-sm space-y-4">
+                <div className="max-w-md sm:ml-4 p-4 sm:p-5 bg-white rounded-xl border border-gray-300 shadow-sm space-y-4">
                   <div className="flex items-center justify-between">
                     <label className="text-sm font-bold text-gray-700">Enter Numerical / Text Answer:</label>
                     <span className="text-xs bg-blue-100 text-blue-800 font-semibold px-2 py-0.5 rounded">
@@ -694,7 +676,7 @@ export default function ExamPlayer() {
                 </div>
               ) : currentQuestion.type === 'MULTIPLE_CORRECT' ? (
                 /* Multiple Correct Option Checkboxes */
-                <div className="space-y-3 flex-1 ml-4">
+                <div className="space-y-3 flex-1 sm:ml-4">
                   <div className="text-xs text-amber-700 font-semibold mb-2 bg-amber-50 border border-amber-200 rounded px-2.5 py-1 inline-block">
                     ★ Multiple Correct Options: One or more options may be correct.
                   </div>
@@ -735,7 +717,7 @@ export default function ExamPlayer() {
                 </div>
               ) : (
                 /* Standard Single Choice Options */
-                <div className="space-y-3 flex-1 ml-4">
+                <div className="space-y-3 flex-1 sm:ml-4">
                   {currentQuestion.options?.map((opt, idx) => {
                     const optionLabel = opt.label || String.fromCharCode(65 + idx);
                     const isSelected = currentAnswer?.selectedOptionId === opt._id;
@@ -777,22 +759,22 @@ export default function ExamPlayer() {
         </main>
         
         {/* NTA Action Footer */}
-        <div className="bg-[#f5f5f5] p-3 flex justify-between items-center border-t border-gray-300 flex-shrink-0 shadow-[0_-2px_5px_rgba(0,0,0,0.05)]">
-           <div className="flex flex-wrap gap-2">
-             <button className="bg-[#5cb85c] hover:bg-[#4cae4c] text-white rounded-[3px] text-[13px] px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleSaveAndNext(currentQuestion._id)}>
+        <div className="bg-[#f5f5f5] p-2 sm:p-3 flex flex-col sm:flex-row gap-2 sm:justify-between sm:items-center border-t border-gray-300 flex-shrink-0 shadow-[0_-2px_5px_rgba(0,0,0,0.05)]">
+           <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+             <button className="bg-[#5cb85c] hover:bg-[#4cae4c] text-white rounded-[3px] text-[11px] sm:text-[13px] px-2 sm:px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleSaveAndNext(currentQuestion._id)}>
                Save & Next
              </button>
-             <button className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-[3px] text-[13px] px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleClearResponse(currentQuestion._id)}>
+             <button className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-[3px] text-[11px] sm:text-[13px] px-2 sm:px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleClearResponse(currentQuestion._id)}>
                Clear Response
              </button>
-             <button className="bg-[#f0ad4e] hover:bg-[#eea236] text-white rounded-[3px] text-[13px] px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleSaveAndMarkReview(currentQuestion._id)}>
+             <button className="bg-[#f0ad4e] hover:bg-[#eea236] text-white rounded-[3px] text-[11px] sm:text-[13px] px-2 sm:px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleSaveAndMarkReview(currentQuestion._id)}>
                Save & Mark For Review
              </button>
-             <button className="bg-[#337ab7] hover:bg-[#286090] text-white rounded-[3px] text-[13px] px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleMarkReviewAndNext(currentQuestion._id)}>
+             <button className="bg-[#337ab7] hover:bg-[#286090] text-white rounded-[3px] text-[11px] sm:text-[13px] px-2 sm:px-4 py-2 font-bold shadow-sm transition-colors uppercase tracking-tight" onClick={() => handleMarkReviewAndNext(currentQuestion._id)}>
                Mark For Review & Next
              </button>
            </div>
-           <div className="flex gap-2">
+           <div className="grid grid-cols-2 sm:flex gap-2">
               <button className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 rounded-[3px] text-[13px] px-4 py-2 font-bold shadow-sm disabled:opacity-50 transition-colors uppercase tracking-tight" disabled={currentQIdx === 0} onClick={() => goToPrev()}>
                 &lt;&lt; Back
               </button>
@@ -803,8 +785,15 @@ export default function ExamPlayer() {
         </div>
       </div>
 
-      {/* Right Sidebar */}
-      <aside className="w-[320px] bg-[#eef1f8] flex flex-col flex-shrink-0 z-20">
+      {/* Right Sidebar (a slide-over drawer on phones and tablets) */}
+      {paletteOpen && (
+        <div className="lg:hidden fixed inset-0 z-30 bg-black/40" onClick={() => setPaletteOpen(false)} aria-hidden="true" />
+      )}
+      <aside className={`bg-[#eef1f8] flex flex-col flex-shrink-0 z-40 w-[88vw] max-w-[320px] lg:w-[320px] fixed inset-y-0 right-0 lg:static transition-transform duration-200 ${paletteOpen ? 'translate-x-0' : 'translate-x-full'} lg:translate-x-0`}>
+         <div className="lg:hidden flex items-center justify-between bg-[#1c75b8] text-white px-3 h-[48px] shrink-0">
+           <span className="font-bold text-sm uppercase">Question palette</span>
+           <button type="button" onClick={() => setPaletteOpen(false)} className="font-bold text-sm px-2 py-1" aria-label="Close question palette">✕</button>
+         </div>
          
          {/* Live Proctoring & Candidate Info */}
          <div className="bg-white flex flex-col border-b border-gray-300 p-3 pb-2 shadow-sm">
@@ -924,7 +913,7 @@ export default function ExamPlayer() {
                return (
                  <button
                    key={q._id}
-                   onClick={() => setCurrentQIdx(i)}
+                   onClick={() => { setCurrentQIdx(i); setPaletteOpen(false); }}
                    className={`w-full aspect-square flex items-center justify-center text-[13px] font-bold border transition-all ${styleClass} ${isActive ? 'ring-[3px] ring-blue-300 scale-105' : 'hover:opacity-90'}`}
                  >
                    {innerContent}
@@ -936,7 +925,7 @@ export default function ExamPlayer() {
          
          {/* Submit Area */}
          <div className="p-3 bg-[#e8f1f8] border-t border-gray-300 flex justify-center shadow-[0_-2px_5px_rgba(0,0,0,0.05)]">
-            <button className="bg-[#5cb85c] hover:bg-[#4cae4c] border border-[#4cae4c] text-white w-full rounded-[3px] py-2.5 text-[15px] font-bold shadow-md transition-colors uppercase tracking-widest" onClick={handleManualSubmit} disabled={submitting}>
+            <button className="bg-[#5cb85c] hover:bg-[#4cae4c] border border-[#4cae4c] text-white w-full rounded-[3px] py-2.5 text-[15px] font-bold shadow-md transition-colors uppercase tracking-widest" onClick={() => { setPaletteOpen(false); handleManualSubmit(); }} disabled={submitting}>
               Submit Exam
             </button>
          </div>

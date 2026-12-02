@@ -93,12 +93,12 @@ exports.resetPassword = async (identifier, otp, newPassword) => {
   await OtpModel.deleteMany({ phone, purpose: 'password-reset' });
   const fresh = await UserModel.findById(user._id).select('+password');
   fresh.password = password;
-  fresh.activeSessionId = null; // other devices must sign in again
+  require('./session').endAllSessions(fresh); // every device must sign in again
   await fresh.save();
   return { rollNo: user.metadata?.rollNo || null };
 };
 
-exports.login = async (email, password, expectedRole) => {
+exports.login = async (email, password, expectedRole, req = null) => {
   const identity = String(email || '').trim();
   const normalizedPhone = identity.replace(/\D/g, '').slice(-10);
   const query = { 
@@ -139,13 +139,8 @@ exports.login = async (email, password, expectedRole) => {
     throw new Error('Invalid email or password');
   }
 
-  const crypto = require('crypto');
-  const sessionId = crypto.randomUUID();
-  user.activeSessionId = sessionId;
-  await UserModel.updateOne(
-    { _id: user._id },
-    { $set: { activeSessionId: sessionId, lastLoginAt: new Date() } }
-  );
+  const { startSession } = require('./session');
+  const { sessionId, platform } = await startSession(UserModel, user, req);
 
   const payload = {
     userId: user._id,
@@ -154,7 +149,8 @@ exports.login = async (email, password, expectedRole) => {
     branchId: user.branchId,
     permissions: user.permissions,
     instituteName: user.instituteId ? user.instituteId.name : null,
-    sessionId: sessionId
+    sessionId,
+    platform
   };
 
   if (user.role === 'parent' && user.childrenIds) {

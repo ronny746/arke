@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/index.jsx';
 import { Save, Lock, Smartphone, AlertTriangle, Image as ImageIcon, Plus, Trash2, Edit2, Link as LinkIcon, Upload, Check, Eye, EyeOff, X } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+import JeePercentileSettings from '@/components/admin/JeePercentileSettings';
 
 interface ReleaseNote {
   version: string;
@@ -800,6 +801,8 @@ export default function AdminSettingsPage() {
           </button>
         </div>
       </Card>
+
+      <JeePercentileSettings />
     </div>
   );
 }

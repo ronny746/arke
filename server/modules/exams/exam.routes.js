@@ -6,7 +6,7 @@ const { requireRole } = require('../../middlewares/rbac.middleware');
 const { ROLES } = require('../../config/constants');
 const upload = require('../../middlewares/upload.middleware');
 const uploadMemory = require('../../middlewares/uploadMemory.middleware');
-const { checkAccess, checkExamAccess } = require('../../middlewares/contentAccess.middleware');
+const { checkExamAccess } = require('../../middlewares/contentAccess.middleware');
 
 router.use(authMiddleware);
 
@@ -38,6 +38,13 @@ router.get(
   '/:id/question-check',
   requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
   ExamController.getQuestionCheck
+);
+
+// Re-run Expected JEE Main percentiles for every paper (System Settings)
+router.post(
+  '/jee-percentile/recalculate-all',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.recalculateAllJeePercentiles
 );
 
 // Re-run Expected JEE Main percentiles after the paper level / table changed
@@ -106,10 +113,11 @@ router.get(
 
 
 // --- Student Routes ---
+// No plan check here: students without the test series still get the FREE
+// tests (getStudentExams only adds batch tests when the plan includes them).
 router.get(
   '/student/my-exams',
   requireRole([ROLES.STUDENT]),
-  checkAccess('testSeries'),
   ExamController.getStudentExams
 );
 

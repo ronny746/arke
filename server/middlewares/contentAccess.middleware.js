@@ -5,6 +5,12 @@ const { errorResponse } = require('../common/responses');
  * Middleware to check if the student has purchased a course that includes a specific feature.
  * @param {string} feature - e.g., 'liveClasses', 'studyMaterials', 'dpps', 'testSeries'
  */
+// True when one of the student's batches belongs to a course with `feature`.
+const hasFeatureAccess = async (userId, feature) => {
+  const batches = await BatchModel.find({ students: userId }).populate('courseId', 'access');
+  return batches.some((batch) => Boolean(batch.courseId?.access?.[feature]));
+};
+
 const checkAccess = (feature) => {
   return async (req, res, next) => {
     try {
@@ -13,16 +19,7 @@ const checkAccess = (feature) => {
         return next();
       }
 
-      // Fetch all batches the student is enrolled in, populated with course access
-      const batches = await BatchModel.find({ students: req.user.userId }).populate('courseId', 'access');
-      
-      let hasAccess = false;
-      for (const batch of batches) {
-        if (batch.courseId && batch.courseId.access && batch.courseId.access[feature]) {
-          hasAccess = true;
-          break;
-        }
-      }
+      const hasAccess = await hasFeatureAccess(req.user.userId, feature);
 
       if (!hasAccess) {
         const featureNames = {
@@ -60,6 +57,7 @@ const checkExamAccess = async (req, res, next) => {
 };
 
 module.exports = {
+  hasFeatureAccess,
   checkAccess,
   checkExamAccess
 };

@@ -16,11 +16,12 @@ const logOtp = (label, to, otp) => {
 exports._isMasterCode = isMasterCode;
 const User = require('../users/users.model');
 const jwt = require('jsonwebtoken');
+const { startSession, isSessionValid } = require('./session');
 
 exports.login = async (req, res, next) => {
   try {
     const { email, password, role } = req.body;
-    const data = await AuthService.login(email, password, role);
+    const data = await AuthService.login(email, password, role, req);
     return successResponse(res, `Login successful for portal: ${data.user.role}`, data);
   } catch (error) {
     if (error.status) return errorResponse(res, error.message, null, error.status);
@@ -160,17 +161,12 @@ exports.verifyOtp = async (req, res, next) => {
             return errorResponse(res, `No registered ${String(requestedRole).toLowerCase()} account was found for this mobile number.`, null, 404);
         }
 
-        // Generate Session ID for single-device verification
-        const sessionId = Math.random().toString(36).substring(2, 15);
-        user.activeSessionId = sessionId;
-        await User.updateOne(
-            { _id: user._id },
-            { $set: { activeSessionId: sessionId, lastLoginAt: new Date() } }
-        );
+        // One live session per platform (app / website)
+        const { sessionId, platform } = await startSession(User, user, req);
 
         // Generate JWT Token
         const token = jwt.sign(
-            { userId: user._id, role: user.role, instituteId: user.instituteId, sessionId }, 
+            { userId: user._id, role: user.role, instituteId: user.instituteId, sessionId, platform }, 
             process.env.JWT_SECRET || 'your_jwt_secret', 
             { expiresIn: '30d' }
         );
@@ -216,7 +212,7 @@ exports.verifyOtp = async (req, res, next) => {
 // Sliding session: a client with a still-valid token gets a fresh one, so a
 // student who opens the app at least once a month is never signed out. The
 // auth middleware has already checked the token, the account and the
-// single-device sessionId before this runs.
+// per-platform session before this runs.
 exports.refreshToken = async (req, res, next) => {
     try {
         const { iat, exp, nbf, ...claims } = req.user;
@@ -240,9 +236,9 @@ exports.refreshToken = async (req, res, next) => {
 exports.verifyDevice = async (req, res, next) => {
     try {
         const { sessionId } = req.body;
-        const user = req.user; // From verifyToken middleware
+        const user = await User.findById(req.user.userId).select('activeSessionId activeSessions');
 
-        if (user.activeSessionId !== sessionId) {
+        if (!user || !isSessionValid(user, { sessionId, platform: req.user.platform })) {
             return errorResponse(res, 'Session expired. Logged in from another device.', null, 401);
         }
 
@@ -312,13 +308,8 @@ exports.verifyEmailOtp = async (req, res, next) => {
             await OtpModel.deleteOne({ _id: validOtp._id });
         }
 
-        // Generate JWT
-        const sessionId = Math.random().toString(36).substring(2, 15);
-        user.activeSessionId = sessionId;
-        await User.updateOne(
-            { _id: user._id },
-            { $set: { activeSessionId: sessionId, lastLoginAt: new Date() } }
-        );
+        // Generate JWT (one live session per platform)
+        const { sessionId, platform } = await startSession(User, user, req);
 
         const token = jwt.sign(
             { 
@@ -326,7 +317,8 @@ exports.verifyEmailOtp = async (req, res, next) => {
                 role: user.role, 
                 instituteId: user.instituteId,
                 branchId: user.branchId,
-                sessionId 
+                sessionId,
+                platform
             },
             process.env.JWT_SECRET,
             { expiresIn: '30d' }
