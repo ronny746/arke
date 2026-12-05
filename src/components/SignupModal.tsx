@@ -4,18 +4,13 @@ import React, { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Upload, CheckCircle2, User, Phone, Mail, MapPin, Building, GraduationCap, Image as ImageIcon, ChevronDown, Search } from "lucide-react";
 import toast from 'react-hot-toast';
+import { useIndiaLocations } from "@/hooks/useIndiaLocations";
 
-const INDIAN_STATES = [
-  "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", 
-  "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", 
-  "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", 
-  "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", 
-  "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", 
-  "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"
-];
+// States and cities come from our server (GET /api/v1/public/locations).
 
 export function SignupModal({ isOpen, onClose, onSwitchToLogin, redirectOnSuccess = true }: { isOpen: boolean; onClose: () => void; onSwitchToLogin?: () => void; redirectOnSuccess?: boolean }) {
   const [step, setStep] = useState(1);
+  const { stateNames, citiesFor, loading: locationsLoading } = useIndiaLocations();
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
@@ -338,14 +333,15 @@ export function SignupModal({ isOpen, onClose, onSwitchToLogin, redirectOnSucces
                                   />
                                 </div>
                                 <div className="max-h-48 overflow-y-auto">
-                                  {INDIAN_STATES.filter(s => s.toLowerCase().includes(stateSearch.toLowerCase())).length === 0 ? (
-                                    <div className="px-4 py-3 text-sm text-gray-500 text-center">No states found</div>
+                                  {stateNames.filter(s => s.toLowerCase().includes(stateSearch.toLowerCase())).length === 0 ? (
+                                    <div className="px-4 py-3 text-sm text-gray-500 text-center">{locationsLoading ? "Loading states..." : "No states found"}</div>
                                   ) : (
-                                    INDIAN_STATES.filter(s => s.toLowerCase().includes(stateSearch.toLowerCase())).map((state) => (
+                                    stateNames.filter(s => s.toLowerCase().includes(stateSearch.toLowerCase())).map((state) => (
                                       <div
                                         key={state}
                                         onClick={() => {
-                                          setFormData({ ...formData, state });
+                                          // A city from another state no longer fits.
+                                          setFormData({ ...formData, state, city: formData.state === state ? formData.city : "" });
                                           setIsStateDropdownOpen(false);
                                           setStateSearch("");
                                         }}
@@ -370,14 +366,19 @@ export function SignupModal({ isOpen, onClose, onSwitchToLogin, redirectOnSucces
                         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
                           <Building className="w-4 h-4 text-gray-400" />
                         </div>
+                        {/* Optional: type any city; the selected state's cities are suggested. */}
                         <input
                           type="text"
-                          required
+                          list="signup-city-suggestions"
+                          autoComplete="address-level2"
                           value={formData.city}
                           onChange={(e) => setFormData({...formData, city: e.target.value})}
                           className="block w-full pl-10 pr-3 py-2.5 text-sm border border-gray-200 rounded-xl bg-gray-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0033a0]/20 focus:border-[#0033a0] transition-all font-medium"
-                          placeholder="Your city"
+                          placeholder={formData.state ? "Type or pick your city" : "Your city"}
                         />
+                        <datalist id="signup-city-suggestions">
+                          {citiesFor(formData.state).map((c) => <option key={c} value={c} />)}
+                        </datalist>
                       </div>
                     </div>
 
