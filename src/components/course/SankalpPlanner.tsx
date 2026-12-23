@@ -97,7 +97,7 @@ export function SankalpPlanner({ onEnroll, isEnrolled }: SankalpPlannerProps) {
     <section aria-label="Sankalp Test Series plan" className="overflow-hidden rounded-[28px] bg-black text-[#F5F5F7]">
       {/* Headline and test count */}
       <div className="bg-[radial-gradient(ellipse_at_bottom,rgba(255,107,0,0.42),transparent_68%)] px-5 pb-12 pt-10 text-center sm:px-8 sm:pb-16 sm:pt-14">
-        <p className="text-xl font-bold text-[#FF8A24] sm:text-3xl">Sankalp Test Series · NEET 2027</p>
+        <p className="text-xl font-bold text-[#FF8A24] sm:text-3xl">Sankalp Test Series · <span className="whitespace-nowrap">NEET 2027</span></p>
         <h2 className="mt-3 text-5xl font-extrabold leading-none tracking-tight text-[#F5F5F7] sm:text-7xl">
           <span className="bg-gradient-to-r from-[#FFAD55] to-[#FF5000] bg-clip-text text-transparent">126</span> tests.
         </h2>
