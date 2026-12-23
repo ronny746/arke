@@ -823,7 +823,7 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
               </div>
 
               {/* Shakti-style schedule headline */}
-              <p className="text-[11px] sm:text-xs font-black uppercase tracking-[0.18em] text-[#C99A2E]">{scheduleEyebrow}</p>
+              <p className={`font-black text-[#C99A2E] ${isSankalp ? 'text-xl sm:text-3xl' : 'text-[11px] sm:text-xs uppercase tracking-[0.18em]'}`}>{scheduleEyebrow}</p>
               <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-white tracking-tight leading-tight">
                 {scheduleTitle}
               </h1>
