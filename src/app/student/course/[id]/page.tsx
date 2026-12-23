@@ -31,6 +31,7 @@ import {
 import { toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShaktiPlanner } from '@/components/course/ShaktiPlanner';
+import { SankalpPlanner, isSankalpCourse, sankalpHero } from '@/components/course/SankalpPlanner';
 
 const calculateDuration = (start: any, end: any, fallback: string) => {
   if (start && end) {
@@ -522,13 +523,20 @@ export default function StudentCourseDetailPage() {
 
   const dynamicFeatures = (course.features && course.features.length > 0) ? course.features : [];
   const dynamicBestFor = (course.bestFor && course.bestFor.length > 0) ? course.bestFor : [];
+  const isSankalp = isSankalpCourse(course);
+  // Shakti and Sankalp show their own full-width plan instead of the side price card.
+  const hasPlanner = isSankalp || /shakti/i.test(course?.name || '');
   const isJeeSeries = /jee/i.test(String(course.targetExam || '')) || /shakti/i.test(String(course.name || ''));
-  const scheduleEyebrow = `${isJeeSeries ? 'Shakti schedule' : 'Course schedule'} · ${course.targetExam || 'Exam preparation'}`;
-  const scheduleTitle = isJeeSeries ? 'Build your exam power, date by date.' : 'Build your exam preparation, step by step.';
-  const scheduleSubtitle = isJeeSeries
+  const scheduleEyebrow = isSankalp ? sankalpHero.eyebrow : `${isJeeSeries ? 'Shakti schedule' : 'Course schedule'} · ${course.targetExam || 'Exam preparation'}`;
+  const scheduleTitle = isSankalp ? sankalpHero.title : isJeeSeries ? 'Build your exam power, date by date.' : 'Build your exam preparation, step by step.';
+  const scheduleSubtitle = isSankalp
+    ? sankalpHero.subtitle
+    : isJeeSeries
     ? 'One ladder from chapter tests to part tests to full mocks, planned around both JEE Main sessions.'
     : 'A clear ladder from focused practice to chapter tests and full-length assessments.';
-  const scheduleChips = isJeeSeries
+  const scheduleChips = isSankalp
+    ? sankalpHero.chips
+    : isJeeSeries
     ? ['Series live · 25 Nov', 'Session 1 · 20–28 Jan', 'Session 2 · 2–7 Apr']
     : ['Live course schedule', 'Chapter practice', 'Full-length assessments'];
 
@@ -744,7 +752,7 @@ export default function StudentCourseDetailPage() {
         <div className="flex flex-col lg:flex-row gap-8 items-start">
           
           {/* Left Column: Tab Views */}
-          <div className={`w-full ${/shakti/i.test(course?.name || "") ? "lg:w-full" : "lg:w-2/3"} space-y-8`}>
+          <div className={`w-full ${hasPlanner ? "lg:w-full" : "lg:w-2/3"} space-y-8`}>
             
             {/* TAB 1: DESCRIPTION */}
             {activeTab === 'description' && (
@@ -1224,7 +1232,7 @@ export default function StudentCourseDetailPage() {
 
           {/* A purchased course must not continue to advertise purchase. Classroom access
               remains in the main course tabs, so the entire commercial card disappears. */}
-          {!isEnrolled && !/shakti/i.test(course?.name || "") && <div className="lg:w-1/3 w-full">
+          {!isEnrolled && !hasPlanner && <div className="lg:w-1/3 w-full">
             <div className="sticky top-20 bg-white rounded-3xl border border-gray-200/80 shadow-xl overflow-hidden">
               <div className="h-2.5 bg-gradient-to-r from-[#0B132B] via-[#C99A2E] to-[#0B132B]" />
               
@@ -1335,6 +1343,12 @@ export default function StudentCourseDetailPage() {
         {/shakti/i.test(course?.name || '') && (
           <div className="w-full mt-8">
             <ShaktiPlanner onEnroll={handleBuyClick} isEnrolled={isEnrolled} />
+          </div>
+        )}
+
+        {isSankalp && (
+          <div className="w-full mt-8">
+            <SankalpPlanner onEnroll={handleBuyClick} isEnrolled={isEnrolled} />
           </div>
         )}
 

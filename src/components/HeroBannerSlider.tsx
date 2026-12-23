@@ -123,13 +123,13 @@ export function HeroBannerSlider({ leadSlide, intervalMs = 6000 }: HeroBannerSli
               type="button"
               tabIndex={i + 1 === index ? 0 : -1}
               onClick={() => open(b)}
-              aria-label={b.title || "Shakti Test Series"}
+              aria-label={b.title || "View this test series"}
               className={`absolute inset-0 flex items-center justify-center px-3 pt-4 pb-12 sm:px-16 sm:pt-8 sm:pb-14 ${b.linkUrl ? "cursor-pointer" : "cursor-default"}`}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={b.imageUrl}
-                alt={b.title || "Shakti Test Series banner"}
+                alt={b.title || "Test series banner"}
                 draggable={false}
                 className="max-h-full max-w-full select-none rounded-xl sm:rounded-2xl object-contain shadow-[0_30px_80px_-25px_rgba(0,0,0,0.8)] ring-1 ring-white/15"
               />

@@ -33,6 +33,7 @@ import { toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LoginModal, type PortalUser } from '@/components/LoginModal';
 import { ShaktiPlanner } from '@/components/course/ShaktiPlanner';
+import { SankalpPlanner, isSankalpCourse, sankalpHero } from '@/components/course/SankalpPlanner';
 
 const calculateDuration = (start: any, end: any, fallback: string) => {
   if (start && end) {
@@ -520,6 +521,7 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
   const syllabusChapters = getDynamicSyllabus(course);
 
   const isShaktiSeries = /shakti/i.test(course?.name || '') || /shakti/i.test(course?.tag || '');
+  const isSankalp = isSankalpCourse(course);
   // A test-series course sells tests only: no live classes, videos, notes or
   // doubt desk. Its page must use test-series wording only.
   const courseAccess = course?.access || {};
@@ -546,11 +548,13 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
         },
         {
           q: 'When can I take the tests?',
-          a: 'Each test opens on its scheduled date. After enrolling you get instant access to every test that is live, and the rest unlock on their dates.'
+          a: isSankalp
+            ? 'Chapter tests have no fixed date: attempt one whenever you finish a chapter. Part Tests and Full Syllabus Tests open on their scheduled dates, from 25 December 2026 to 30 April 2027.'
+            : 'Each test opens on its scheduled date. After enrolling you get instant access to every test that is live, and the rest unlock on their dates.'
         },
         {
           q: 'What do I get after each test?',
-          a: `Your score, expected ${examName} percentile, detailed solutions for every question and a chapter-wise analysis of where you lost marks.`
+          a: `Your score, ${isSankalp ? '' : `expected ${examName} percentile, `}detailed solutions for every question and a chapter-wise analysis of where you lost marks.`
         },
         {
           q: 'Are there free tests I can try first?',
@@ -614,7 +618,12 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
           title: 'Full syllabus Part tests & Full mocks',
           desc: `Chapter tests, part tests and full mocks in the exact ${examName} computer-based pattern.`
         },
-        {
+        // The expected percentile is worked out for JEE Main only.
+        isSankalp ? {
+          icon: <Sparkles size={20} />,
+          title: 'Builder and Challenger levels',
+          desc: 'Choose your level for each Part Test.'
+        } : {
           icon: <Sparkles size={20} />,
           title: `Expected ${examName} percentile after every test`,
           desc: 'See where your score stands right after you submit each test.'
@@ -711,12 +720,16 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
       ];
 
   const isJeeSeries = /jee/i.test(String(course.targetExam || '')) || /shakti/i.test(String(course.name || ''));
-  const scheduleEyebrow = `${isJeeSeries ? 'Shakti schedule' : 'Course schedule'} · ${course.targetExam || 'Exam preparation'}`;
-  const scheduleTitle = isJeeSeries ? 'Build your exam power, date by date.' : 'Build your exam preparation, step by step.';
-  const scheduleSubtitle = isJeeSeries
+  const scheduleEyebrow = isSankalp ? sankalpHero.eyebrow : `${isJeeSeries ? 'Shakti schedule' : 'Course schedule'} · ${course.targetExam || 'Exam preparation'}`;
+  const scheduleTitle = isSankalp ? sankalpHero.title : isJeeSeries ? 'Build your exam power, date by date.' : 'Build your exam preparation, step by step.';
+  const scheduleSubtitle = isSankalp
+    ? sankalpHero.subtitle
+    : isJeeSeries
     ? 'One ladder from chapter tests to part tests to full mocks, planned around both JEE Main sessions.'
     : 'A clear ladder from focused practice to chapter tests and full-length assessments.';
-  const scheduleChips = isJeeSeries
+  const scheduleChips = isSankalp
+    ? sankalpHero.chips
+    : isJeeSeries
     ? ['Series live · 25 Nov', 'Session 1 · 20–28 Jan', 'Session 2 · 2–7 Apr']
     : ['Live course schedule', 'Chapter practice', 'Full-length assessments'];
 
@@ -1043,6 +1056,10 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                   <ShaktiPlanner onEnroll={() => handleBuyClick()} isEnrolled={isEnrolled} />
                 )}
 
+                {isSankalp && (
+                  <SankalpPlanner onEnroll={() => handleBuyClick()} isEnrolled={isEnrolled} />
+                )}
+
                 {/* Batch Highlights Grid - 6 Key Features */}
                 <div className="bg-white rounded-3xl p-6 sm:p-8 border border-gray-200/80 shadow-sm">
                   <h2 className="text-xl font-black text-[#0B132B] mb-6 flex items-center gap-2.5">
@@ -1228,7 +1245,7 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                       </h2>
                       <p className="text-xs sm:text-sm text-gray-500 font-medium mt-1">
                         {isTestSeries
-                          ? `NTA-style computer-based tests with expected ${course.targetExam || 'JEE Main'} percentile, detailed solutions and chapter-wise analysis.`
+                          ? `NTA-style computer-based tests with ${isSankalp ? '' : `expected ${course.targetExam || 'JEE Main'} percentile, `}detailed solutions and chapter-wise analysis.`
                           : 'Full NTA Computer Based Test (CBT) simulator with instant All India Rank and AI analysis.'}
                       </p>
                     </div>
@@ -1600,9 +1617,9 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                       </div>
                       <div className="flex items-center justify-between text-xs font-medium text-gray-600">
                         <span className="flex items-center gap-2">
-                          <Sparkles size={15} className="text-[#C99A2E]" /> Expected percentile
+                          <Sparkles size={15} className="text-[#C99A2E]" /> {isSankalp ? 'Part Test levels' : 'Expected percentile'}
                         </span>
-                        <span className="font-bold text-gray-900">After every test</span>
+                        <span className="font-bold text-gray-900">{isSankalp ? 'Builder, Challenger' : 'After every test'}</span>
                       </div>
                       <div className="flex items-center justify-between text-xs font-medium text-gray-600">
                         <span className="flex items-center gap-2">
