@@ -1,7 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+
+export const metadata: Metadata = {
+  title: 'Privacy Policy | ARKE Scholars',
+  description: 'How ARKE Scholars collects, uses and protects student and parent information.',
+  alternates: { canonical: '/privacy-policy' },
+};
 
 export default function PrivacyPolicy() {
   return (

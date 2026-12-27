@@ -27,7 +27,7 @@ router.get('/', async (req, res, next) => {
         latestVersion: config?.appUpdate?.latestVersion || "1.0.0",
         minRequiredVersion: config?.appUpdate?.minRequiredVersion || "1.0.0",
         isMandatory: config?.appUpdate?.isMandatory ?? false,
-        updateUrl: config?.appUpdate?.updateUrl || "https://play.google.com/store/apps/details?id=com.arkescholarsneet.online",
+        updateUrl: config?.appUpdate?.updateUrl || "https://play.google.com/store/apps/details?id=com.arke.app",
         updateNotes: config?.appUpdate?.updateNotes || "New version available with enhanced performance and features!"
       },
       releaseNotes: normalizeReleaseNotes(config?.releaseNotes || []),
@@ -52,7 +52,7 @@ router.get('/', async (req, res, next) => {
         latestVersion: "1.0.0",
         minRequiredVersion: "1.0.0",
         isMandatory: false,
-        updateUrl: "https://play.google.com/store/apps/details?id=com.arkescholarsneet.online",
+        updateUrl: "https://play.google.com/store/apps/details?id=com.arke.app",
         updateNotes: "New version available with enhanced performance and features!"
       },
       releaseNotes: [],

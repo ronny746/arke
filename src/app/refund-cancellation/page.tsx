@@ -1,7 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+
+export const metadata: Metadata = {
+  title: 'Refund & Cancellation Policy | ARKE Scholars',
+  description: 'Refund window, eligible amounts, timelines and how to ask for a refund on ARKE Scholars courses and test series.',
+  alternates: { canonical: '/refund-cancellation' },
+};
 
 export default function RefundCancellation() {
   return (
@@ -27,11 +34,11 @@ export default function RefundCancellation() {
       <div className="max-w-4xl mx-auto px-4 md:px-8 py-16 text-gray-700 text-lg leading-relaxed">
         <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-8 mb-6">1. Scope & Applicability</h2>
         <p className="mb-6">
-          This Refund & Cancellation Policy applies to all fee payments made by students, parents, or guardians of ARKE Scholars (hereinafter "the Institute") for courses, programs, test series, study materials, or any other services offered through online payment modes including UPI, credit/debit card, net banking, and digital wallets processed via Easebuzz, our RBI-authorised Payment Aggregator partner.
+          This Refund & Cancellation Policy applies to all fee payments made by students, parents, or guardians of ARKE Scholars (hereinafter "the Institute") for courses, programs, test series, study materials, or any other services offered through online payment modes including UPI, credit/debit card, net banking, and digital wallets processed via Razorpay, our RBI-authorised Payment Aggregator partner.
         </p>
         <div className="bg-blue-50 border-l-4 border-blue-500 p-6 my-8 rounded-r-lg">
           <p className="text-blue-900 m-0">
-            <strong className="font-bold">RBI Compliance Notice:</strong> As mandated under the RBI Master Direction on Regulation of Payment Aggregators, 2025, refund policies must be disclosed upfront to payers before the transaction is initiated. By proceeding with payment on https://arke.pro, the payer confirms they have read and accepted this policy in full.
+            <strong className="font-bold">RBI Compliance Notice:</strong> As mandated under the RBI Master Direction on Regulation of Payment Aggregators, 2025, refund policies must be disclosed upfront to payers before the transaction is initiated. By proceeding with payment on https://arkescholars.com, the payer confirms they have read and accepted this policy in full.
           </p>
         </div>
 
@@ -77,12 +84,12 @@ export default function RefundCancellation() {
           <li>All approved refunds will be credited exclusively to the original payment source — the same card, UPI ID, bank account, or wallet used at the time of the original payment. Refund to any alternate instrument or account is not permitted under RBI guidelines.</li>
           <li>Payment gateway convenience fees, transaction charges, or GST levied at the time of payment are non-refundable.</li>
           <li>The Institute shall not offer cash refunds for payments made through online/digital modes.</li>
-          <li>Where a transaction has failed but the payer's account has been debited, the amount shall be reversed automatically by Easebuzz within the RBI-prescribed turnaround time.</li>
+          <li>Where a transaction has failed but the payer's account has been debited, the amount shall be reversed automatically by Razorpay within the RBI-prescribed turnaround time.</li>
           <li>Delayed refunds beyond prescribed settlement timelines may attract penal interest as mandated by RBI 2024 guidelines.</li>
         </ul>
         <div className="bg-gray-50 border border-gray-200 p-6 my-8 rounded-xl">
           <p className="text-gray-700 m-0 text-base">
-            <strong className="text-gray-900">Security Notice:</strong> All payment data is processed by Easebuzz, an RBI-authorised Payment Aggregator compliant with PCI-DSS/PA-DSS standards and RBI Cyber Resilience & Digital Payment Security Directions, 2024. The Institute does not store any card number, CVV, UPI credentials, or net banking details on its servers. All payment system data is stored within India per RBI data localisation circular, 2018.
+            <strong className="text-gray-900">Security Notice:</strong> All payment data is processed by Razorpay, an RBI-authorised Payment Aggregator compliant with PCI-DSS/PA-DSS standards and RBI Cyber Resilience & Digital Payment Security Directions, 2024. The Institute does not store any card number, CVV, UPI credentials, or net banking details on its servers. All payment system data is stored within India per RBI data localisation circular, 2018.
           </p>
         </div>
 
@@ -121,12 +128,12 @@ export default function RefundCancellation() {
           <div className="flex border-l-4 border-primary-500 pl-6 py-2 bg-primary-50 rounded-r-lg">
             <div>
               <h3 className="font-bold text-gray-900 text-xl">Step 4: Credit to Source (5–7 days)</h3>
-              <p className="text-gray-600 mt-1">Refund credited to original payment instrument via Easebuzz</p>
+              <p className="text-gray-600 mt-1">Refund credited to original payment instrument via Razorpay</p>
             </div>
           </div>
         </div>
         <p className="text-base italic text-gray-500 mb-8">
-          <strong className="text-gray-700">Timeline Notice:</strong> Total refund turnaround is approximately 10–12 business days from the date of approval. Actual credit to the payer's account may vary based on the student's bank or card issuer processing timelines. Easebuzz settlement timelines are governed by RBI's prescribed T+n framework.
+          <strong className="text-gray-700">Timeline Notice:</strong> Total refund turnaround is approximately 10–12 business days from the date of approval. Actual credit to the payer's account may vary based on the student's bank or card issuer processing timelines. Razorpay settlement timelines are governed by RBI's prescribed T+n framework.
         </p>
 
         <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-12 mb-6">6. Dispute Resolution & Grievance Redressal</h2>
@@ -147,7 +154,7 @@ export default function RefundCancellation() {
           </div>
           <div className="bg-gray-50 p-6 rounded-xl border border-gray-200">
             <h3 className="font-bold text-gray-900 text-xl">Level 2 — Payment Gateway Escalation</h3>
-            <p className="text-gray-600 mt-2">If unresolved within 15 business days by the Institute, escalate to Easebuzz merchant support channel with your transaction ID and complaint reference number.</p>
+            <p className="text-gray-600 mt-2">If unresolved within 15 business days by the Institute, escalate to Razorpay support with your transaction ID and complaint reference number.</p>
           </div>
           <div className="bg-gray-50 p-6 rounded-xl border border-gray-200">
             <h3 className="font-bold text-gray-900 text-xl">Level 3 — RBI Ombudsman</h3>
@@ -172,7 +179,7 @@ export default function RefundCancellation() {
         <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mt-12 mb-6">Declaration & Acceptance</h2>
         <div className="bg-gray-100 p-8 rounded-xl border border-gray-200 text-gray-800">
           <p className="mb-0 leading-relaxed">
-            By completing payment on https://arke.pro, the student and/or guardian acknowledges having read, understood, and accepted this Refund Policy in its entirety. This policy is subject to revision; the latest version is always available on our official website. All disputes are subject to the jurisdiction of courts in India & UAE.
+            By completing payment on https://arkescholars.com, the student and/or guardian acknowledges having read, understood, and accepted this Refund Policy in its entirety. This policy is subject to revision; the latest version is always available on our official website. All disputes are subject to the jurisdiction of courts in India & UAE.
           </p>
         </div>
       </div>
