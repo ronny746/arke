@@ -328,6 +328,14 @@ export default function LandingPage() {
                     >
                       Browse Courses
                     </a>
+                    {!user && (
+                      <Link
+                        href="/free-trial"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#0C8044] bg-white px-4 sm:px-6 py-2 sm:py-3.5 text-xs sm:text-base font-bold text-[#0C8044] hover:bg-emerald-50 transition-colors"
+                      >
+                        NEET Free Trial
+                      </Link>
+                    )}
                   </div>
                 </div>
 
