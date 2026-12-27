@@ -21,7 +21,8 @@ if (process.env.NODE_ENV === 'production') {
           return false;
         }
         // Avoid double-compressing already compressed media/binary types
-        const contentType = res.getHeader('Content-Type') || '';
+        // Next sets this header as an array on some routes (sitemap.xml, robots.txt).
+        const contentType = String(res.getHeader('Content-Type') || '');
         if (contentType.match(/(image|video|audio|zip|pdf|octet-stream)/i)) {
           return false;
         }
