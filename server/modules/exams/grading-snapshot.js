@@ -60,7 +60,7 @@ const UNAVAILABLE = { attempted: false, isCorrect: false, marksObtained: 0, revi
 
 /**
  * How one current question shows in the review of an attempt.
- * ctx: { snapshotById: Map|null, stale: boolean }
+ * ctx: { snapshotById: Map|null, stale: boolean, submitted?: boolean }
  */
 const gradeForReview = (q, userAns, ctx = {}) => {
   if (ctx.snapshotById) {
@@ -77,6 +77,11 @@ const gradeForReview = (q, userAns, ctx = {}) => {
   }
   if (ctx.stale && !(answerHasValue(userAns) && answerMatchesQuestion(q, userAns))) {
     return { ...UNAVAILABLE };
+  }
+  // Attempts from before the snapshot saved the result on each answer. It wins
+  // over the current key, which may have been edited since.
+  if (ctx.submitted && answerHasValue(userAns) && Number(userAns.marksObtained)) {
+    return { attempted: true, isCorrect: Boolean(userAns.isCorrect), marksObtained: Number(userAns.marksObtained), reviewUnavailable: false, savedResult: true };
   }
   return { ...gradeAnswer(q, userAns), reviewUnavailable: false };
 };

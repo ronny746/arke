@@ -5,6 +5,7 @@ const { getTopicFlag } = require('../arke-portal/portal.rules');
 const FlagService = require('../performance-flags/performance-flags.service');
 const { createRemedialSessions } = require('../arke-portal/remedial.service');
 const { gradeAnswer, findStudentAnswer, answerHasValue } = require('./answer-grading');
+const { loadPaper } = require('./paper-as-taken');
 const { snapshotEntry, snapshotMap, isStaleAttempt, gradeForReview, storedTotals } = require('./grading-snapshot');
 const { computeExpectedPercentile, resolveLevel, resolveConfig, isNeetPaper } = require('./jee-percentile');
 const { weakestChapters, resultSummary, missingChapterIds } = require('./result-summary');
@@ -42,7 +43,7 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
   const timingStats = { recorded: 0, tooFast: 0, timeHeavy: 0, normal: 0, totalSeconds: 0 };
   // Prefer what the attempt was graded against at submit (grading-snapshot.js);
   // older attempts are re-graded only where the question/option ids still match.
-  const reviewCtx = { snapshotById: snapshotMap(submission), stale: false };
+  const reviewCtx = { snapshotById: snapshotMap(submission), stale: false, submitted: Boolean(storedTotals(submission)) };
   if (!reviewCtx.snapshotById) reviewCtx.stale = isStaleAttempt(submission, questions);
   let reviewUnavailableCount = 0;
 
@@ -136,7 +137,7 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
       nestedStats[subject][topic][diff].attempted++;
 
       if (isCorrect) {
-        marksObtained = review.snapshot ? review.marksObtained : qMarks;
+        marksObtained = review.snapshot || review.savedResult ? review.marksObtained : qMarks;
         subjectStats[subject].correct++;
         subjectStats[subject].score += marksObtained;
 
@@ -151,7 +152,7 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
 
         score += marksObtained;
       } else {
-        marksObtained = review.snapshot ? review.marksObtained : -qNegativeMarks;
+        marksObtained = review.snapshot || review.savedResult ? review.marksObtained : -qNegativeMarks;
         subjectStats[subject].wrong++;
         subjectStats[subject].score += marksObtained;
 
@@ -661,11 +662,14 @@ exports.addQuestions = async (req, res) => {
     const writes = ops.map((op) => (op.id
       ? { updateOne: { filter: { _id: op.id, exam: examId }, update: { $set: op.fields } } }
       : { insertOne: { document: op.fields } }));
-    // Only the questions left out are removed. (A real delete: the global
-    // soft-delete override of Model.deleteMany is a silent no-op for
-    // ExamQuestion, whose schema has no isDeleted path.) Past results are
-    // safe: they use the grading snapshot / stored score.
-    writes.push({ deleteMany: { filter: { exam: examId, _id: { $nin: [...keptIds] } } } });
+    // Only the questions left out are removed. Once someone has attempted the
+    // exam they are kept, marked deleted, so past results still show their own
+    // questions (paper-as-taken.js); otherwise they are really deleted.
+    const leftOut = { exam: examId, _id: { $nin: [...keptIds] }, isDeleted: { $ne: true } };
+    const attempted = await require('./exam-submission.model').exists({ exam: examId });
+    writes.push(attempted
+      ? { updateMany: { filter: leftOut, update: { $set: { isDeleted: true, deletedAt: new Date() } } } }
+      : { deleteMany: { filter: leftOut } });
     await ExamQuestion.bulkWrite(writes);
 
     // Update total marks and questions
@@ -916,11 +920,9 @@ exports.getParentExamAnalysis = async (req, res) => {
       return res.status(403).json({ success: false, message: `Results will be available after ${lockedUntil.toISOString()}`, resultsAvailableAt: lockedUntil });
     }
 
-    // Fetch all questions with correct answers
-    const questions = await ExamQuestion.find({ exam: examId })
-      .populate('subject', 'name')
-      .populate('topic', 'name')
-      .sort('order');
+    // The questions of this attempt, with correct answers (they may have been
+    // replaced by a later upload).
+    const questions = await loadPaper(submission);
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
@@ -978,11 +980,9 @@ exports.getExamAnalysis = async (req, res) => {
       return res.status(403).json({ success: false, message: `Results will be available after ${lockedUntil.toISOString()}`, resultsAvailableAt: lockedUntil });
     }
 
-    // Fetch all questions with correct answers
-    const questions = await ExamQuestion.find({ exam: examId })
-      .populate('subject', 'name')
-      .populate('topic', 'name')
-      .sort('order');
+    // The questions of this attempt, with correct answers (they may have been
+    // replaced by a later upload).
+    const questions = await loadPaper(submission);
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
@@ -1035,11 +1035,9 @@ exports.getAdminExamAnalysis = async (req, res) => {
     const examId = submission.exam;
     const examDoc = await Exam.findById(examId).select('title jeeLevel institute settings assignedBatches');
 
-    // Fetch all questions with correct answers
-    const questions = await ExamQuestion.find({ exam: examId })
-      .populate('subject', 'name')
-      .populate('topic', 'name')
-      .sort('order');
+    // The questions of this attempt, with correct answers (they may have been
+    // replaced by a later upload).
+    const questions = await loadPaper(submission);
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);

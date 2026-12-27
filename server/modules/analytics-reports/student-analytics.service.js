@@ -1,5 +1,5 @@
 const ExamSubmission = require('../exams/exam-submission.model');
-const ExamQuestion = require('../exams/exam-question.model');
+const { loadPapers } = require('../exams/paper-as-taken');
 const OnlineExam = require('../exams/exam.model');
 const mongoose = require('mongoose');
 const PracticeSession = require('../practice/practice-session.model');
@@ -37,28 +37,9 @@ exports.getStudentPerformance = async (studentId) => {
     status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] }
   })
     .populate('exam', 'title examType totalMarks totalQuestions settings createdAt')
-    .populate({
-      path: 'answers.questionId',
-      select: 'marks negativeMarks subject topic difficulty type',
-      populate: [
-        { path: 'subject', select: 'name' },
-        { path: 'topic', select: 'name' }
-      ]
-    })
     .sort({ createdAt: -1 });
 
-  const examIds = submissions.map(sub => sub.exam?._id).filter(Boolean);
-  const allQuestions = await ExamQuestion.find({ exam: { $in: examIds } })
-    .populate('subject', 'name')
-    .populate('topic', 'name')
-    .lean();
-
-  const questionsByExam = {};
-  allQuestions.forEach(q => {
-    const eid = String(q.exam);
-    if (!questionsByExam[eid]) questionsByExam[eid] = [];
-    questionsByExam[eid].push(q);
-  });
+  const papers = await loadPapers(submissions, { lean: true });
 
   let totalExamsTaken = submissions.length;
   let totalScoreObtained = 0;
@@ -108,7 +89,7 @@ exports.getStudentPerformance = async (studentId) => {
     let subTotalMarks = 0;
     
     // Process answers for subject-wise performance
-    const examQuestions = questionsByExam[String(sub.exam?._id)] || [];
+    const examQuestions = papers.get(String(sub._id)) || [];
     examQuestions.forEach(q => {
       const subjectName = canonicalSubjectName(q.subject?.name) || 'General';
       const topicName = q.topic?.name || 'General Topic';
@@ -343,19 +324,8 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
     .sort({ createdAt: -1 })
     .lean();
 
-  // 2. Fetch distinct questions across these exams to map exact subject and topic breakdown
-  const examIds = [...new Set(submissions.map(s => String(s.exam?._id || s.exam)).filter(Boolean))];
-  const allQuestions = await ExamQuestion.find({ exam: { $in: examIds } })
-    .populate('subject', 'name')
-    .populate('topic', 'name')
-    .lean();
-
-  const questionsByExam = {};
-  allQuestions.forEach(q => {
-    const eid = String(q.exam);
-    if (!questionsByExam[eid]) questionsByExam[eid] = [];
-    questionsByExam[eid].push(q);
-  });
+  // 2. The questions each attempt really had, for the subject and topic breakdown
+  const papers = await loadPapers(submissions, { lean: true });
 
   // 3. Fetch performance flags & practice sessions
   const flagQuery = { studentId: { $in: studentIds } };
@@ -418,7 +388,7 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
     const sId = String(sub.student);
     const sStat = getOrInitStudent(sId);
     const eid = String(sub.exam?._id || sub.exam);
-    const examQuestions = questionsByExam[eid] || [];
+    const examQuestions = papers.get(String(sub._id)) || [];
     
     let subPossibleMarks = 0;
     let subCorrect = 0;
@@ -703,7 +673,7 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
       totalStudents: students.length,
       activeStudents: students.filter(s => s.isActive !== false).length,
       evaluatedStudentsCount: evaluatedCount,
-      totalExamsConducted: examIds.length,
+      totalExamsConducted: examStatsMap.size,
       batchAverageScore: batchAvgScore,
       batchAverageAccuracy: batchAvgAccuracy,
       performanceTiers

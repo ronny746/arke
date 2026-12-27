@@ -128,8 +128,9 @@ const incoming = (extra = {}) => ({
 });
 
 // --- B2 (c) ---
-test('addQuestions keeps existing ids, inserts new ones and deletes only removed ones', async (t) => {
+for (const attempted of [false, true]) test(`addQuestions keeps existing ids, inserts new ones and removes only the ones left out (${attempted ? 'attempted: kept as deleted' : 'no attempts: deleted'})`, async (t) => {
   mockCategories(t);
+  t.mock.method(ExamSubmission, 'exists', () => Promise.resolve(attempted ? { _id: oid() } : null));
   const keepId = oid();
   const goneId = oid();
   const optId = oid();
@@ -158,7 +159,9 @@ test('addQuestions keeps existing ids, inserts new ones and deletes only removed
   assert.equal(String(upd.updateOne.filter._id), String(keepId));
   assert.equal(String(upd.updateOne.update.$set.options[0]._id), String(optId), 'option id kept');
   assert.ok(ins.insertOne.document._id, 'new question gets a fresh id');
-  const kept = del.deleteMany.filter._id.$nin.map(String);
+  assert.deepEqual(Object.keys(del), [attempted ? 'updateMany' : 'deleteMany']);
+  if (attempted) assert.equal(del.updateMany.update.$set.isDeleted, true);
+  const kept = (del.updateMany || del.deleteMany).filter._id.$nin.map(String);
   assert.ok(kept.includes(String(keepId)));
   assert.ok(!kept.includes(String(goneId)), 'removed question is deleted');
   assert.equal(exam.totalQuestions, 2);
@@ -214,6 +217,8 @@ test('updateQuestion 404s for a question of another exam', async (t) => {
 const analysisReq = { params: { id: String(oid()) }, user: { userId: 's1', instituteId: 'inst1', role: 'student' }, query: {} };
 
 const mockAnalysis = (t, submission, questions) => {
+  submission.exam = oid();
+  questions.forEach((q) => { q.exam = submission.exam; });
   t.mock.method(ExamSubmission, 'findOne', () => Promise.resolve(submission));
   t.mock.method(ExamSubmission, 'aggregate', () => Promise.resolve([]));
   t.mock.method(Exam, 'findById', () => chain({ _id: 'e1', title: 'Test', settings: { durationMinutes: 60 } }));

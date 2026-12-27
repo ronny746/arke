@@ -1266,6 +1266,19 @@ export default function ExamBuilder() {
                                       onChange={(content) => setEditQuestionState({...editQuestionState, questionText: content})}
                                     />
                                   </div>
+                                  {(!editQuestionState.options?.length || ['INTEGER', 'NUMERICAL', 'FILL_BLANKS', 'SUBJECTIVE'].includes(editQuestionState.type)) && (
+                                    <div>
+                                      <label htmlFor={`answer-${idx}`} className="text-xs font-semibold text-gray-500 block mb-1">Correct Answer</label>
+                                      <input
+                                        id={`answer-${idx}`}
+                                        type="text"
+                                        className="w-full border border-gray-300 rounded p-2 text-sm bg-white focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                                        value={editQuestionState.correctAnswerText || ''}
+                                        onChange={(e) => setEditQuestionState({...editQuestionState, correctAnswerText: e.target.value})}
+                                        placeholder="e.g. 45"
+                                      />
+                                    </div>
+                                  )}
                                   <div className="space-y-4">
                                     <div className="flex justify-between items-center border-b pb-1">
                                       <label className="text-xs font-semibold text-gray-500 block">Options</label>
@@ -1307,12 +1320,14 @@ export default function ExamBuilder() {
                                             <Trash2 className="w-4 h-4" />
                                           </button>
                                           <input 
-                                            type="radio"
+                                            type={editQuestionState.type === 'MULTIPLE_CORRECT' ? 'checkbox' : 'radio'}
                                             name={`correct-${idx}`}
-                                            checked={opt.isCorrect}
+                                            checked={Boolean(opt.isCorrect)}
                                             className="w-4 h-4 text-primary-600"
                                             onChange={() => {
-                                              const newOpts = editQuestionState.options.map((o, i) => ({...o, isCorrect: i === oIdx}));
+                                              const newOpts = editQuestionState.options.map((o, i) => editQuestionState.type === 'MULTIPLE_CORRECT'
+                                                ? (i === oIdx ? {...o, isCorrect: !o.isCorrect} : o)
+                                                : {...o, isCorrect: i === oIdx});
                                               setEditQuestionState({...editQuestionState, options: newOpts});
                                             }}
                                           />
