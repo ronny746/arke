@@ -21,5 +21,6 @@ export const publicAPI = {
       'Content-Type': 'multipart/form-data'
     }
   }),
+  requestFreeTrial: (data) => publicAxios.post('/public/leads/free-trial', data),
   getPublicSettings: () => publicAxios.get('/public-settings')
 };

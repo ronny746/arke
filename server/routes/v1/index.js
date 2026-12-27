@@ -103,6 +103,8 @@ router.use('/question-categories', categoryRouter);
 router.use('/public/exams', publicExamsRouter);
 router.use('/public/courses', publicCoursesRouter);
 router.use('/leads', leadsRouter);
+// Free Trial form on the public site
+router.use('/public/leads', require('../../modules/leads/public.leads.routes'));
 router.use('/practice', practiceRouter);
 router.use('/student/practice', practiceRouter);
 router.use('/performance-flags', performanceFlagsRouter);

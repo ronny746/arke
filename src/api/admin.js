@@ -68,6 +68,8 @@ export const adminAPI = {
   updateForm: (id, data) => axiosInstance.put(`/forms/${id}`, data),
   getFormSubmissions: (formId) => axiosInstance.get(`/form-submissions/form/${formId}`),
   updateSubmissionStatus: (id, data) => axiosInstance.put(`/form-submissions/${id}/status`, data),
+  getFreeTrialLeads: () => axiosInstance.get('/leads', { params: { source: 'Free Trial' } }),
+  updateLeadStatus: (id, data) => axiosInstance.patch(`/leads/${id}/status`, data),
   getLoggedInWithoutCourseLeads: () => axiosInstance.get('/leads/logged-in-without-course'),
 
   // Question Banks
