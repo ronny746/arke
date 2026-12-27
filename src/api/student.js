@@ -38,7 +38,8 @@ export const studentAPI = {
   getNextTest: () => axiosInstance.get('/exams/student/next-test'),
   getInProgressAttempt: () => axiosInstance.get('/exams/student/in-progress'),
   getExamAnalysis: (id) => axiosInstance.get(`/exams/${id}/analysis`),
-  startExam: (id, { lowData = false } = {}) => axiosInstance.post(`/exams/${id}/start`, null, lowData ? { params: { lowData: 1 } } : undefined),
+  // Send {} and not null: axios turns null into the text "null", which the server rejects.
+  startExam: (id, { lowData = false } = {}) => axiosInstance.post(`/exams/${id}/start`, {}, lowData ? { params: { lowData: 1 } } : undefined),
   saveAnswer: (id, data) => axiosInstance.post(`/exams/${id}/save-answer`, data),
   submitExam: (id, data) => axiosInstance.post(`/exams/${id}/submit`, data),
   uploadSnapshot: (id, formData) => axiosInstance.post(`/exams/${id}/snapshot`, formData, {

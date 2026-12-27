@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   computeExpectedPercentile,
   resolveLevel,
+  isNeetPaper,
   resolveConfig,
   DEFAULT_TABLE,
 } = require('./jee-percentile');
@@ -132,4 +133,22 @@ test('result API: saved percentile wins; older attempts are worked out the same 
     162, 300,
   );
   assert.deepEqual(old, { expectedJeePercentile: 99.45, jeeLevel: 4 });
+});
+
+test('NEET papers are recognised by title, else by their courses', () => {
+  assert.equal(isNeetPaper('NEET Chapter Test B-03: Plant Kingdom'), true);
+  assert.equal(isNeetPaper('JEE Main Chapter Test: Vector Algebra', ['NEET']), false);
+  assert.equal(isNeetPaper('Biology Test 1', ['NEET']), true);
+  assert.equal(isNeetPaper('Physics Test 1', ['NEET', 'IIT-JEE']), false);
+  assert.equal(isNeetPaper('Demo exam', []), false);
+  assert.equal(isNeetPaper(undefined), false);
+});
+
+test('result API: a NEET attempt gives no percentile, even with one saved', async () => {
+  const controller = require('./exam.controller');
+  assert.deepEqual(await controller._expectedPercentileForResult(
+    { expectedJeePercentile: 99.4, expectedJeeLevel: 2 },
+    { title: 'NEET Chapter Test B-03: Plant Kingdom', jeeLevel: 2 },
+    117, 180,
+  ), { expectedJeePercentile: null, jeeLevel: 2 });
 });

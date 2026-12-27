@@ -6,7 +6,7 @@ const FlagService = require('../performance-flags/performance-flags.service');
 const { createRemedialSessions } = require('../arke-portal/remedial.service');
 const { gradeAnswer, findStudentAnswer, answerHasValue } = require('./answer-grading');
 const { snapshotEntry, snapshotMap, isStaleAttempt, gradeForReview, storedTotals } = require('./grading-snapshot');
-const { computeExpectedPercentile, resolveLevel, resolveConfig } = require('./jee-percentile');
+const { computeExpectedPercentile, resolveLevel, resolveConfig, isNeetPaper } = require('./jee-percentile');
 const { weakestChapters, resultSummary, missingChapterIds } = require('./result-summary');
 const { secondsLeftFor } = require('./attempt-time');
 const { checkQuestions } = require('./question-check');
@@ -276,6 +276,17 @@ const getJeePercentileConfig = async (instituteId) => {
   return resolveConfig(cfg?.jeePercentileConfig);
 };
 
+// Is this a NEET paper? Then no JEE percentile is saved or shown.
+const isNeetExam = async (exam) => {
+  const batchIds = exam?.assignedBatches || [];
+  if (isNeetPaper(exam?.title) || !batchIds.length) return isNeetPaper(exam?.title);
+  const BatchModel = require('../batches/batches.model');
+  const CourseModel = require('../courses/courses.model');
+  const courseIds = await BatchModel.find({ _id: { $in: batchIds } }).distinct('courseId');
+  const targets = await CourseModel.find({ _id: { $in: courseIds } }).select('targetExam').lean();
+  return isNeetPaper(exam.title, targets.map((c) => c.targetExam));
+};
+
 const workOutExpectedPercentile = (exam, score, totalMarks, config) => {
   const level = resolveLevel(exam);
   return { level, percentile: computeExpectedPercentile({ score, totalMarks, level, ...config }) };
@@ -284,6 +295,8 @@ const workOutExpectedPercentile = (exam, score, totalMarks, config) => {
 // The saved value (worked out on submit) wins; attempts from before this
 // feature get it worked out the same way, so web and app always agree.
 const expectedPercentileForResult = async (submission, exam, score, totalMarks) => {
+  // Checked first: NEET attempts from before this rule have a saved number.
+  if (await isNeetExam(exam)) return { expectedJeePercentile: null, jeeLevel: resolveLevel(exam) };
   if (typeof submission?.expectedJeePercentile === 'number') {
     return { expectedJeePercentile: submission.expectedJeePercentile, jeeLevel: submission.expectedJeeLevel ?? resolveLevel(exam) };
   }
@@ -884,7 +897,7 @@ exports.getParentExamAnalysis = async (req, res) => {
       return res.status(404).json({ success: false, message: 'No completed submission found for this exam' });
     }
 
-    const examDoc = await Exam.findById(examId).select('settings title jeeLevel institute');
+    const examDoc = await Exam.findById(examId).select('settings title jeeLevel institute assignedBatches');
     const lockedUntil = resultsLockedUntil(examDoc);
     if (lockedUntil) {
       return res.status(403).json({ success: false, message: `Results will be available after ${lockedUntil.toISOString()}`, resultsAvailableAt: lockedUntil });
@@ -946,7 +959,7 @@ exports.getExamAnalysis = async (req, res) => {
       return res.status(404).json({ success: false, message: 'No completed submission found for this exam' });
     }
 
-    const examDoc = await Exam.findById(examId).select('settings title jeeLevel institute');
+    const examDoc = await Exam.findById(examId).select('settings title jeeLevel institute assignedBatches');
     const lockedUntil = resultsLockedUntil(examDoc);
     if (lockedUntil) {
       return res.status(403).json({ success: false, message: `Results will be available after ${lockedUntil.toISOString()}`, resultsAvailableAt: lockedUntil });
@@ -1007,7 +1020,7 @@ exports.getAdminExamAnalysis = async (req, res) => {
     }
 
     const examId = submission.exam;
-    const examDoc = await Exam.findById(examId).select('title jeeLevel institute settings');
+    const examDoc = await Exam.findById(examId).select('title jeeLevel institute settings assignedBatches');
 
     // Fetch all questions with correct answers
     const questions = await ExamQuestion.find({ exam: examId })
@@ -1449,8 +1462,8 @@ exports.submitExam = async (req, res) => {
 
     // Expected JEE Main percentile: worked out here, on the server, and saved
     // with the attempt so the app and website always show the same number.
-    const examForJee = await Exam.findById(examId).select('title jeeLevel').lean();
-    const jee = workOutExpectedPercentile(
+    const examForJee = await Exam.findById(examId).select('title jeeLevel assignedBatches').lean();
+    const jee = await isNeetExam(examForJee) ? { level: resolveLevel(examForJee), percentile: null } : workOutExpectedPercentile(
       examForJee, score, paperTotalMarks, await getJeePercentileConfig(req.user.instituteId),
     );
     submission.expectedJeePercentile = jee.percentile ?? undefined;
@@ -1517,8 +1530,11 @@ const recalcExamPercentiles = async (exam, config) => {
     status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
   }).select('score').lean();
 
+  const isNeet = await isNeetExam(exam);
   const ops = submissions.map((sub) => {
-    const { level, percentile } = workOutExpectedPercentile(exam, sub.score, totalMarks, config);
+    const { level, percentile } = isNeet
+        ? { level: resolveLevel(exam), percentile: null }
+        : workOutExpectedPercentile(exam, sub.score, totalMarks, config);
     return {
       updateOne: {
         filter: { _id: sub._id },
@@ -1536,7 +1552,7 @@ const recalcExamPercentiles = async (exam, config) => {
 // every saved Expected JEE Main percentile of this paper again.
 exports.recalculateJeePercentiles = async (req, res) => {
   try {
-    const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('title jeeLevel').lean();
+    const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
     const config = await getJeePercentileConfig(req.user.instituteId);
     const updated = await recalcExamPercentiles(exam, config);
@@ -1555,7 +1571,7 @@ exports.recalculateJeePercentiles = async (req, res) => {
 // percentiles were stored.
 exports.recalculateAllJeePercentiles = async (req, res) => {
   try {
-    const exams = await Exam.find({ institute: req.user.instituteId }).select('title jeeLevel').lean();
+    const exams = await Exam.find({ institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
     const config = await getJeePercentileConfig(req.user.instituteId);
     let updated = 0;
     for (const exam of exams) {
