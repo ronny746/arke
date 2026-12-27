@@ -76,6 +76,15 @@ const resolveLevel = (exam) => {
   return /chapter/i.test(String(exam?.title || '')) ? 2 : 3;
 };
 
+// NEET papers have no Expected JEE Main percentile. The title decides when it
+// names an exam; otherwise the courses the paper is given to (targetExam).
+const isNeetPaper = (title, targetExams = []) => {
+  const text = String(title || '');
+  if (/\bjee\b/i.test(text)) return false;
+  if (/\bneet\b/i.test(text)) return true;
+  return targetExams.length > 0 && targetExams.every((t) => /^neet\b/i.test(String(t || '').trim()));
+};
+
 const interpolate = (rows, j) => {
   const asc = rows[0].marks <= rows[rows.length - 1].marks ? rows : [...rows].sort((a, b) => a.marks - b.marks);
   if (j <= asc[0].marks) return asc[0].percentile;
@@ -132,6 +141,7 @@ module.exports = {
   DEFAULT_G_VALUES,
   computeExpectedPercentile,
   resolveLevel,
+  isNeetPaper,
   resolveConfig,
   normalizeTable,
   normalizeGValues,
