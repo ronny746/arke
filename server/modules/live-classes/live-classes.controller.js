@@ -40,6 +40,15 @@ exports.getActiveClasses = async (req, res, next) => {
   }
 };
 
+exports.getRecordings = async (req, res, next) => {
+  try {
+    const data = await LiveClassesService.getRecordings(req.user);
+    return successResponse(res, 'Recordings retrieved successfully', data);
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.endLiveClass = async (req, res, next) => {
   try {
     const data = await LiveClassesService.endLiveClass(req.params.id, req.user, req.body);

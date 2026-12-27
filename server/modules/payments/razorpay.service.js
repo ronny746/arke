@@ -38,6 +38,18 @@ class RazorpayService {
   }
 
   /**
+   * All payment attempts for an order (GET /v1/orders/:id/payments).
+   * Failed attempts carry error_code / error_description / error_reason.
+   */
+  async fetchOrderPayments(orderId) {
+    if (!this.razorpay) {
+      throw new Error('Razorpay is not configured properly in environment variables.');
+    }
+    const result = await this.razorpay.orders.fetchPayments(orderId);
+    return Array.isArray(result?.items) ? result.items : [];
+  }
+
+  /**
    * Verify Razorpay Payment Signature
    * @param {Object} params - { razorpay_order_id, razorpay_payment_id, razorpay_signature }
    */

@@ -475,6 +475,12 @@ export default function StudentCourseDetailPage() {
 
   // Real features or calculated deliverables
   const access = course.access || { liveClasses: true, studyMaterials: true, dpps: true, testSeries: true };
+  const includedText = [
+    access.liveClasses !== false && 'live classes and recordings',
+    access.studyMaterials !== false && 'study notes',
+    access.dpps !== false && 'DPPs',
+    access.testSeries !== false && 'online tests',
+  ].filter(Boolean).join(', ');
   const deliverables = [];
 
   if (access.liveClasses !== false) {
@@ -515,7 +521,8 @@ export default function StudentCourseDetailPage() {
     desc: 'Ask doubts anytime on the portal and receive verified solutions from expert mentors.'
   });
 
-  deliverables.push({
+  const facultyCount = course.faculties?.length || 0;
+  if (facultyCount > 0) deliverables.push({
     icon: <GraduationCap size={20} />,
     title: 'Faculty Mentorship & Guidance',
     desc: 'Regular strategy sessions, test performance audits, and study roadmaps.'
@@ -652,10 +659,12 @@ export default function StudentCourseDetailPage() {
                     <span>Starts: <strong className="text-white">{new Date(course.startDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</strong></span>
                   </div>
                 )}
-                <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
-                  <Video size={14} className="text-[#C99A2E]" />
-                  <span>Interactive Learning</span>
-                </div>
+                {access.liveClasses !== false && (
+                  <div className="flex items-center gap-1.5 bg-black/30 px-3 py-1.5 rounded-lg border border-white/10">
+                    <Video size={14} className="text-[#C99A2E]" />
+                    <span>Interactive Learning</span>
+                  </div>
+                )}
               </div>
 
             </div>
@@ -720,6 +729,7 @@ export default function StudentCourseDetailPage() {
               <span>Test Series / Exams ({exams.length})</span>
             </button>
 
+            {facultyCount > 0 && (
             <button
               onClick={() => setActiveTab('faculties')}
               className={`py-3.5 px-3 text-xs sm:text-sm font-black border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
@@ -731,6 +741,7 @@ export default function StudentCourseDetailPage() {
               <GraduationCap size={16} className={activeTab === 'faculties' ? 'text-[#C99A2E]' : ''} />
               <span>Faculties ({course.faculties?.length || 0})</span>
             </button>
+            )}
 
             <button
               onClick={() => setActiveTab('faqs')}
@@ -905,7 +916,7 @@ export default function StudentCourseDetailPage() {
                             <h3 className="text-base font-black text-[#0B132B] flex items-center gap-2">
                               <Sparkles size={18} className="text-[#C99A2E]" /> Your Available Course Learning Modules
                             </h3>
-                            <p className="text-xs text-gray-500 font-medium">Access your live sessions, study notes, DPPs, and exams for this course</p>
+                            <p className="text-xs text-gray-500 font-medium">Open what this course includes: {includedText}</p>
                           </div>
                           <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5">
                             <CheckCircle2 size={13} /> Active Enrollment
@@ -914,6 +925,7 @@ export default function StudentCourseDetailPage() {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
                           {/* Live Classes Module */}
+                          {access.liveClasses !== false && (
                           <div 
                             onClick={() => router.push('/student/live-classes')}
                             className="p-5 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/50 border-2 border-emerald-200/80 hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
@@ -929,8 +941,10 @@ export default function StudentCourseDetailPage() {
                               Join Classes <ArrowRight size={13} />
                             </span>
                           </div>
+                          )}
 
                           {/* Study Materials Module */}
+                          {access.studyMaterials !== false && (
                           <div 
                             onClick={() => router.push('/student/study-materials')}
                             className="p-5 rounded-2xl bg-gradient-to-br from-purple-50 to-indigo-50/50 border-2 border-purple-200/80 hover:border-purple-500 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
@@ -946,8 +960,10 @@ export default function StudentCourseDetailPage() {
                               Open Materials <ArrowRight size={13} />
                             </span>
                           </div>
+                          )}
 
                           {/* DPPs Module */}
+                          {access.dpps !== false && (
                           <div 
                             onClick={() => router.push('/student/dpp')}
                             className="p-5 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-50/50 border-2 border-amber-200/80 hover:border-amber-500 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
@@ -963,8 +979,10 @@ export default function StudentCourseDetailPage() {
                               Practice DPPs <ArrowRight size={13} />
                             </span>
                           </div>
+                          )}
 
                           {/* Test Series Module */}
+                          {access.testSeries !== false && (
                           <div 
                             onClick={() => router.push('/student/exams')}
                             className="p-5 rounded-2xl bg-gradient-to-br from-blue-50 to-sky-50/50 border-2 border-blue-200/80 hover:border-blue-500 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
@@ -980,13 +998,14 @@ export default function StudentCourseDetailPage() {
                               Take Exams <ArrowRight size={13} />
                             </span>
                           </div>
+                          )}
                         </div>
                       </div>
                     ) : (
                       <div className="p-6 rounded-2xl bg-gray-50 border border-gray-200 text-center space-y-3">
                         <Layers size={32} className="mx-auto text-gray-400" />
                         <h4 className="font-black text-gray-800 text-base">Enroll to Access Full Classroom</h4>
-                        <p className="text-xs text-gray-500 max-w-md mx-auto">Get full access to live lecture streams, daily DPP downloads, annotated PDF notes, and subject recordings.</p>
+                        <p className="text-xs text-gray-500 max-w-md mx-auto">Enroll to get {includedText}.</p>
                         <button
                           onClick={handleBuyClick}
                           className="px-6 py-2.5 rounded-xl bg-[#0B132B] text-[#C99A2E] font-bold text-xs hover:bg-[#1C2541] transition-all shadow-md"
@@ -1480,11 +1499,11 @@ export default function StudentCourseDetailPage() {
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Batch Highlights</p>
                         <ul className="space-y-1.5">
                           {(otherCourse.features || [
-                            "Interactive Live Classes & HD Recordings",
-                            "Daily DPPs with Solutions",
-                            "Real Online Exam Test Series",
+                            otherCourse.access?.liveClasses !== false && "Interactive Live Classes & HD Recordings",
+                            otherCourse.access?.dpps !== false && "Daily DPPs with Solutions",
+                            otherCourse.access?.testSeries !== false && "Real Online Exam Test Series",
                             "24/7 Verified Doubt Assistance"
-                          ]).slice(0, 3).map((f: string, fi: number) => (
+                          ].filter(Boolean)).slice(0, 3).map((f: string, fi: number) => (
                             <li key={fi} className="flex items-start gap-2 text-xs text-gray-700">
                               <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
                               <span className="leading-tight font-medium line-clamp-1">{f}</span>

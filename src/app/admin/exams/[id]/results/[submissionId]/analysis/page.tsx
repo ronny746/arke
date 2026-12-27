@@ -201,7 +201,9 @@ export default function AdminExamAnalysis() {
                   </div>
                   <div className="flex flex-col items-end gap-2 shrink-0">
                     <span className="text-sm font-medium text-gray-500 whitespace-nowrap">Marks: {q.marks} | -{q.negativeMarks}</span>
-                    {!isAttempted ? (
+                    {q.reviewUnavailable ? (
+                      <span title="The question was changed after this attempt; the score shown is the one saved at submit." className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded-full font-bold flex items-center gap-1"><AlertCircle className="w-3 h-3"/> Review unavailable</span>
+                    ) : !isAttempted ? (
                       <span className="px-2 py-1 bg-gray-100 text-gray-600 text-xs rounded-full font-bold flex items-center gap-1"><AlertCircle className="w-3 h-3"/> Skipped</span>
                     ) : isCorrect ? (
                       <span className="px-2 py-1 bg-success-100 text-success-700 text-xs rounded-full font-bold flex items-center gap-1"><CheckCircle className="w-3 h-3"/> Correct (+{q.marksObtained !== undefined ? q.marksObtained : q.marks})</span>

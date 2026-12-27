@@ -6,7 +6,7 @@ const { requireRole } = require('../../middlewares/rbac.middleware');
 const { ROLES } = require('../../config/constants');
 const upload = require('../../middlewares/upload.middleware');
 const uploadMemory = require('../../middlewares/uploadMemory.middleware');
-const { checkAccess, checkExamAccess } = require('../../middlewares/contentAccess.middleware');
+const { checkExamAccess } = require('../../middlewares/contentAccess.middleware');
 
 router.use(authMiddleware);
 
@@ -31,6 +31,34 @@ router.put(
   '/:id',
   requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
   ExamController.updateExam
+);
+
+// Archive / unarchive an exam ({ archived: true|false }) — admins only
+router.patch(
+  '/:id/archive',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.archiveExam
+);
+
+// Delete an exam with no attempts (409 otherwise: archive it instead) — admins only
+router.delete(
+  '/:id',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.deleteExam
+);
+
+// Upload summary: question counts and broken questions (4 options / 1 answer, whole-number integers)
+router.get(
+  '/:id/question-check',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
+  ExamController.getQuestionCheck
+);
+
+// Re-run Expected JEE Main percentiles for every paper (System Settings)
+router.post(
+  '/jee-percentile/recalculate-all',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.recalculateAllJeePercentiles
 );
 
 // Re-run Expected JEE Main percentiles after the paper level / table changed
@@ -60,6 +88,13 @@ router.post(
   '/:id/questions',
   requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
   ExamController.addQuestions
+);
+
+// Update one question in place (keeps its id and option ids)
+router.put(
+  '/:id/questions/:questionId',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS, ROLES.TEACHER]),
+  ExamController.updateQuestion
 );
 
 // Get Exam Details (Admin)
@@ -99,12 +134,19 @@ router.get(
 
 
 // --- Student Routes ---
+// No plan check here: students without the test series still get the FREE
+// tests (getStudentExams only adds batch tests when the plan includes them).
 router.get(
   '/student/my-exams',
   requireRole([ROLES.STUDENT]),
-  checkAccess('testSeries'),
   ExamController.getStudentExams
 );
+
+// Student Home: free tests (no course/batch needed), Next test card, crash resume
+const StudentTests = require('./student-tests.controller');
+router.get('/student/free-tests', requireRole([ROLES.STUDENT]), StudentTests.getFreeTests);
+router.get('/student/next-test', requireRole([ROLES.STUDENT]), StudentTests.getNextTest);
+router.get('/student/in-progress', requireRole([ROLES.STUDENT]), StudentTests.getInProgressAttempt);
 
 router.get(
   '/:id/analysis',

@@ -40,6 +40,19 @@ const feeRecordSchema = new mongoose.Schema({
 
 feeRecordSchema.index({ instituteId: 1, studentId: 1, courseId: 1 });
 
+// Why a gateway payment failed, as Razorpay reports it (checkout
+// `payment.failed` error, or the payment's error_* fields from its API).
+const paymentFailureReasonSchema = new mongoose.Schema({
+  code: { type: String },         // e.g. BAD_REQUEST_ERROR
+  description: { type: String },  // e.g. "Payment was cancelled by the user"
+  source: { type: String },       // customer / bank / gateway / business
+  step: { type: String },         // payment_authentication / payment_authorization ...
+  reason: { type: String },       // e.g. payment_cancelled, insufficient_funds
+  paymentId: { type: String },    // Razorpay pay_... id of the failed attempt
+  origin: { type: String },       // where we learnt it: checkout / api / webhook
+  at: { type: Date, default: Date.now }
+}, { _id: false });
+
 const paymentTransactionSchema = new mongoose.Schema({
   instituteId: { type: mongoose.Schema.Types.ObjectId, ref: 'Institute' },
   feeRecordId: { type: mongoose.Schema.Types.ObjectId, ref: 'FeeRecord' },
@@ -54,6 +67,7 @@ const paymentTransactionSchema = new mongoose.Schema({
   bankRefNum: { type: String },
   gatewayStatus: { type: String },
   rawResponse: { type: mongoose.Schema.Types.Mixed },
+  failureReason: { type: paymentFailureReasonSchema, default: undefined },
   status: { type: String, enum: ['SUCCESS', 'FAILED', 'PENDING'], default: 'PENDING' }
 }, { timestamps: true });
 

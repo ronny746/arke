@@ -1,6 +1,7 @@
 const LiveClass = require('./live-classes.model');
 const ClassSchedule = require('../classes-schedule/classes-schedule.model');
 const ZoomService = require('../integrations/zoom.service');
+const { isStaleLiveClass } = require('./stale-live-class');
 
 const liveClassSchedulePopulate = {
   path: 'classScheduleId',
@@ -227,6 +228,7 @@ exports.getActiveClasses = async (reqUser, filters) => {
       .populate(liveClassSchedulePopulate)
       .populate('teacherId', 'firstName lastName')
       .sort({ createdAt: -1 });
+    liveClasses = liveClasses.filter((lc) => !isStaleLiveClass(lc));
     liveClasses = liveClasses.map(serializeLiveClass);
     if (filters.roomCode) {
       const targetRoomCode = filters.roomCode.toUpperCase();
@@ -252,6 +254,7 @@ exports.getActiveClasses = async (reqUser, filters) => {
       .populate(liveClassSchedulePopulate)
       .populate('teacherId', 'firstName lastName')
       .sort({ createdAt: -1 });
+    liveClasses = liveClasses.filter((lc) => !isStaleLiveClass(lc));
 
     liveClasses = liveClasses.map(lc => {
       const doc = serializeLiveClass(lc);
@@ -288,6 +291,16 @@ exports.getActiveClasses = async (reqUser, filters) => {
     }
     return liveClasses;
   }
+};
+
+// Recordings of the finished in-app classes this user may see (same rules as
+// getActiveClasses: a student gets only the classes of their own batches).
+exports.getRecordings = async (reqUser) => {
+  const { Recording } = require('../../models/Schemas');
+  const classes = await exports.getActiveClasses(reqUser, { status: 'COMPLETED' });
+  const roomCodes = [...new Set(classes.map((c) => c.roomCode).filter(Boolean))];
+  if (!roomCodes.length) return [];
+  return Recording.find({ roomCode: { $in: roomCodes } }).sort({ createdAt: -1 }).limit(50).lean();
 };
 
 exports.endLiveClass = async (id, reqUser, payload = {}) => {

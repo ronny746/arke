@@ -733,7 +733,7 @@ export default function OneOnOnePage() {
             <Link href="/terms-conditions" className="hover:text-emerald-400">Terms & Conditions</Link>
             <Link href="/refund-cancellation" className="hover:text-emerald-400">Refund Policy</Link>
           </div>
-          <p>© 2026 ARKE Scholars (arke.pro). All rights reserved.</p>
+          <p>© 2026 ARKE Scholars (arkescholars.com). All rights reserved.</p>
         </div>
       </footer>
     </div>

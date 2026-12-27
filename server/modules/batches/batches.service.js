@@ -41,7 +41,7 @@ exports.getBatches = async (reqUser, filters = {}) => {
   
   if (filters.courseId) query.courseId = filters.courseId;
   return await BatchModel.find(query)
-    .populate('courseId', 'name tag fee duration startDate endDate access')
+    .populate('courseId', 'name tag fee duration startDate endDate access targetExam')
     .populate('batchTeacherId', 'firstName lastName email')
     .populate('teachers', 'firstName lastName email')
     .populate('students', rosterFields(reqUser));

@@ -3,9 +3,14 @@
 import { DashboardLayout, Sidebar, Topbar } from '@/components/layout/index.jsx';
 import { Home, FileCheck, Video, LineChart, BookOpen, LayoutList, MessageSquare, ShieldAlert, CreditCard, Sparkles, Calendar, Swords, LifeBuoy } from 'lucide-react';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ProfileCompletionModal } from '@/components/ProfileCompletionModal';
 import { PortalAccessGuard } from '@/components/common/PortalAccessGuard';
+
+// New channel name: tabs still running the old guard (which cleared storage
+// on FORCE_LOGOUT) cannot hear or block the new one.
+const TAB_CHANNEL = 'arke_student_tab_v2';
+const TAB_CHECK_MS = 300;
 
 export default function StudentLayout({ children }) {
   const pathname = usePathname();
@@ -67,39 +72,100 @@ export default function StudentLayout({ children }) {
     }
   }, []);
 
+  // Single-tab guard. Only a second tab that is *visible at the same time*
+  // (e.g. two windows side by side) is blocked. Background, restored, PWA and
+  // old mobile tabs are hidden, so they never block anyone. Nothing here
+  // clears storage: localStorage is shared, so clearing it in one tab would
+  // sign the student out everywhere. If anything is unsupported or unsure,
+  // the student is allowed to continue.
+  const takeOverRef = useRef<() => void>(() => setIsDuplicateTab(false));
+
   useEffect(() => {
-    if (!sessionStorage.getItem('myTabId')) {
-      sessionStorage.setItem('myTabId', Math.random().toString());
+    if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') return;
+
+    const myId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const isVisible = () => document.visibilityState === 'visible';
+    let bc: BroadcastChannel;
+    try {
+      bc = new BroadcastChannel(TAB_CHANNEL);
+    } catch {
+      return;
     }
-    const myTabId = sessionStorage.getItem('myTabId');
-    
-    // Implement single-tab enforcement
-    const bc = new BroadcastChannel('lms_student_session');
-    
+
+    let blocked = false;
+    // While a check runs: when it started, and whether a visible tab answered.
+    let checkStartedAt = 0;
+    let foundActiveTab = false;
+    let checkTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const setBlocked = (value: boolean) => {
+      blocked = value;
+      setIsDuplicateTab(value);
+    };
+    const send = (msg: Record<string, unknown>) => {
+      try { bc.postMessage({ ...msg, from: myId }); } catch {}
+    };
+
+    // Ask the other tabs whether one of them is visible and in use.
+    const check = () => {
+      if (!isVisible() || checkTimer) return;
+      checkStartedAt = Date.now();
+      foundActiveTab = false;
+      send({ type: 'HELLO', startedAt: checkStartedAt });
+      checkTimer = setTimeout(() => {
+        checkTimer = null;
+        checkStartedAt = 0;
+        setBlocked(foundActiveTab && isVisible());
+      }, TAB_CHECK_MS);
+    };
+
     bc.onmessage = (event) => {
-      if (event.data === 'TAB_PING') {
-        // Another tab just opened, tell it we are already here
-        bc.postMessage('TAB_PONG');
-      } else if (event.data === 'TAB_PONG') {
-        // We just opened, and another tab responded. We should block this tab.
-        setIsDuplicateTab(true);
-      } else if (typeof event.data === 'string' && event.data.startsWith('FORCE_LOGOUT|')) {
-        const sender = event.data.split('|')[1];
-        if (sender !== myTabId) {
-          // The other tab requested a force logout
-          localStorage.clear();
-          window.location.href = '/';
-        }
-      } else if (event.data === 'FORCE_LOGOUT') { // Fallback for old tabs
-        localStorage.clear();
-        window.location.href = '/';
+      const msg = event.data;
+      if (!msg || typeof msg !== 'object' || msg.from === myId) return;
+
+      if (msg.type === 'HELLO') {
+        // A blocked tab never answers, so it can never block another tab.
+        if (blocked) return;
+        send({ type: 'HERE', to: msg.from, visible: isVisible(), checkingSince: checkStartedAt });
+      } else if (msg.type === 'HERE' && msg.to === myId && checkTimer) {
+        if (!msg.visible) return; // hidden tabs do not count
+        // Two tabs checking at the same moment: the earlier one wins
+        // (ties broken by id) so they never block each other.
+        const otherChecking = Number(msg.checkingSince) || 0;
+        if (otherChecking && (otherChecking > checkStartedAt || (otherChecking === checkStartedAt && String(msg.from) > myId))) return;
+        foundActiveTab = true;
+      } else if (msg.type === 'TAKEOVER') {
+        // The student chose another tab: show the blocked screen here.
+        // Storage is left alone, so the chosen tab stays signed in.
+        if (checkTimer) { clearTimeout(checkTimer); checkTimer = null; checkStartedAt = 0; }
+        setBlocked(true);
+      } else if (msg.type === 'BYE' && blocked) {
+        // The tab in use was closed: this one may be free now.
+        check();
       }
     };
-    
-    // Announce our presence to other tabs
-    bc.postMessage('TAB_PING');
-    
-    return () => bc.close();
+
+    takeOverRef.current = () => {
+      if (checkTimer) { clearTimeout(checkTimer); checkTimer = null; checkStartedAt = 0; }
+      send({ type: 'TAKEOVER' });
+      setBlocked(false);
+    };
+
+    // Coming back to a tab re-checks it; a hidden tab is never blocked by a
+    // tab it cannot see.
+    const onVisibility = () => { if (isVisible()) check(); };
+    const onPageHide = () => { if (!blocked) send({ type: 'BYE' }); };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    check();
+
+    return () => {
+      if (checkTimer) clearTimeout(checkTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+      takeOverRef.current = () => setIsDuplicateTab(false);
+      try { bc.close(); } catch {}
+    };
   }, []);
 
   if (isDuplicateTab) {
@@ -108,15 +174,11 @@ export default function StudentLayout({ children }) {
         <ShieldAlert className="w-24 h-24 text-red-500 mb-6" />
         <h1 className="text-4xl font-bold mb-4">Multiple Tabs Blocked</h1>
         <p className="text-xl text-gray-300 max-w-2xl mb-8">
-          For security reasons, you can only have the LMS open in one tab at a time. 
-          Please close this tab and return to your original session.
+          The LMS is open in another tab or window. You can use it in one place at a time:
+          close this tab, or continue here and the other tab will pause. You stay signed in.
         </p>
         <button 
-          onClick={() => {
-            const bc = new BroadcastChannel('lms_student_session');
-            bc.postMessage(`FORCE_LOGOUT|${sessionStorage.getItem('myTabId')}`); // Tell other tabs to logout
-            setIsDuplicateTab(false); // Let this tab continue!
-          }}
+          onClick={() => takeOverRef.current()}
           className="mt-6 px-8 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold transition-colors shadow-lg"
         >
           Use This Tab Instead

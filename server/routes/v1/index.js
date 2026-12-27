@@ -45,6 +45,7 @@ const practiceRouter = require('../../modules/practice/practice.routes');
 const publicConfigRouter = require('../../modules/system-config/public-config.routes');
 const bannersRouter = require('../../modules/banners/banners.routes');
 const publicBannersRouter = require('../../modules/banners/public.banners.routes');
+const publicLocationsRouter = require('../../modules/locations/public.locations.routes');
 const recycleBinRouter = require('../../modules/recycle-bin/recycle-bin.routes');
 const performanceFlagsRouter = require('../../modules/performance-flags/performance-flags.routes');
 const operationsRouter = require('../../modules/operations/operations.routes');
@@ -55,7 +56,11 @@ router.use('/battles', battlesRouter);
 router.use('/recycle-bin', recycleBinRouter);
 router.use('/banners', bannersRouter);
 router.use('/public/banners', publicBannersRouter);
+// Indian states and cities for sign-up / profile forms
+router.use('/public/locations', publicLocationsRouter);
 router.use('/public-settings', publicConfigRouter);
+// Low-data mode: smaller WebP copies of question figures (public, our S3 only)
+router.use('/media', require('../../modules/media-img/media-img.routes'));
 router.use('/auth', authRouter);
 router.use('/users', usersRouter);
 router.use('/institutes', institutesRouter);
@@ -98,6 +103,8 @@ router.use('/question-categories', categoryRouter);
 router.use('/public/exams', publicExamsRouter);
 router.use('/public/courses', publicCoursesRouter);
 router.use('/leads', leadsRouter);
+// Free Trial form on the public site
+router.use('/public/leads', require('../../modules/leads/public.leads.routes'));
 router.use('/practice', practiceRouter);
 router.use('/student/practice', practiceRouter);
 router.use('/performance-flags', performanceFlagsRouter);

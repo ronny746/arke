@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { isNeetPaper } from '@/utils/neet-paper';
 import { useRouter, useParams } from 'next/navigation';
 
 import { Save, ArrowLeft, Upload, Search, Settings, FileText, CheckCircle, Folder, FolderOpen, ChevronRight, PlusCircle, Check, FileUp, Loader2 } from 'lucide-react';
@@ -9,6 +10,7 @@ import { Card } from '@/components/ui/index.jsx';
 import { Button } from '@/components/ui/Button.jsx';
 import { Input } from '@/components/forms/index.jsx';
 import { adminAPI } from '@/api/index.js';
+import { QuestionCheckSummary, type QuestionCheck } from '@/components/exams/QuestionCheckSummary';
 import toast from 'react-hot-toast';
 import { AdvancedEditor } from '@/components/ui/AdvancedEditor';
 import { Edit2, Trash2 } from 'lucide-react';
@@ -35,8 +37,15 @@ export default function ExamBuilder() {
   const { id } = useParams();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [questionCheck, setQuestionCheck] = useState<{ title: string; check: QuestionCheck } | null>(null);
+  const [checkingQuestions, setCheckingQuestions] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
   const [activeTab, setActiveTab] = useState('settings'); // settings | questions
+
+  // "Create Exam & Continue" lands here with ?tab=questions.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'questions') setActiveTab('questions');
+  }, []);
 
   // Settings State
   const [examData, setExamData] = useState({
@@ -98,9 +107,36 @@ export default function ExamBuilder() {
     setEditQuestionState(JSON.parse(JSON.stringify(questions[idx]))); // deep copy
   };
 
-  const saveEdit = () => {
+  // Ids of the questions already saved on this exam: editing one of them
+  // saves just that question (PUT), keeping its id and option ids.
+  const [savedQuestionIds, setSavedQuestionIds] = useState<Set<string>>(new Set());
+  const [savingQuestion, setSavingQuestion] = useState(false);
+
+  const saveEdit = async () => {
+    const qId = editQuestionState?._id ? String(editQuestionState._id) : '';
+    let saved = editQuestionState;
+    if (id && qId && savedQuestionIds.has(qId)) {
+      try {
+        setSavingQuestion(true);
+        const res = await adminAPI.updateExamQuestion(id, qId, editQuestionState);
+        saved = { ...editQuestionState, ...(res.data?.data || {}) };
+        const check: QuestionCheck | undefined = res.data?.questionCheck;
+        if (check && !check.ok) {
+          setQuestionCheck({ title: 'Question saved. Check', check });
+          toast.error('Question saved, but it needs fixing');
+        }
+        else toast.success('Question saved');
+      } catch (error: any) {
+        toast.error(error?.response?.data?.message || 'Failed to save question');
+        return;
+      } finally {
+        setSavingQuestion(false);
+      }
+    } else {
+      toast('Question updated here. Use "Confirm & Save Questions to Exam" to save it to the exam.');
+    }
     const updated = [...questions];
-    updated[editingIndex] = editQuestionState;
+    updated[editingIndex] = saved;
     setQuestions(updated);
     setEditingIndex(-1);
     setEditQuestionState(null);
@@ -344,6 +380,7 @@ export default function ExamBuilder() {
         security: data.exam.security
       });
       setQuestions(data.questions || []);
+      setSavedQuestionIds(new Set((data.questions || []).map((q: any) => String(q._id))));
     } catch (error) {
       toast.error('Failed to load exam details');
     } finally {
@@ -363,10 +400,20 @@ export default function ExamBuilder() {
     }
   };
 
+  const isNeetExam = isNeetPaper(
+    examData.title,
+    availableClasses
+      .filter((b: any) => examData.assignedClasses.includes(b._id))
+      .map((b: any) => b.courseId?.targetExam || ''),
+  );
+
   const handleSaveSettings = async () => {
     try {
       if (!examData.title || !examData.settings.startTime || !examData.settings.endTime) {
         return toast.error("Title, Start Time and End Time are required");
+      }
+      if (new Date(examData.settings.endTime) <= new Date(examData.settings.startTime)) {
+        return toast.error("End time must be after the start time.");
       }
       setLoading(true);
       let res;
@@ -385,7 +432,9 @@ export default function ExamBuilder() {
         toast.success("Exam updated successfully");
       } else {
         res = await adminAPI.createExam(payload);
-        toast.success("Exam created successfully");
+        toast.success("Exam created. Now add the questions.");
+        const newId = res.data?.data?._id;
+        if (newId) return router.push(`/admin/exams/${newId}/edit?tab=questions`);
       }
       router.push('/admin/exams');
     } catch (error) {
@@ -526,8 +575,16 @@ export default function ExamBuilder() {
 
     try {
       setLoading(true);
-      await adminAPI.addExamQuestions(id, { questions });
-      toast.success("Questions updated and saved successfully!");
+      const res = await adminAPI.addExamQuestions(id, { questions });
+      const check: QuestionCheck | undefined = res.data?.questionCheck;
+      if (check && !check.ok) {
+        // Saved, but stay here so the admin sees what to fix.
+        setQuestionCheck({ title: 'Saved. Upload check', check });
+        toast.error(`Saved, but ${check.issueCount} question(s) need fixing`);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      toast.success(check ? `Saved ${check.total} questions (${check.totalMarks} marks). No problems found.` : "Questions updated and saved successfully!");
       router.push('/admin/exams');
     } catch (error) {
       toast.error(error?.response?.data?.message || "Failed to save questions");
@@ -575,6 +632,7 @@ export default function ExamBuilder() {
       try {
         const res = await adminAPI.uploadDocxToBank(formData);
         const parsedQs = res.data?.data || [];
+        if (res.data?.questionCheck) setQuestionCheck({ title: `Upload check (${file.name})`, check: res.data.questionCheck });
         
         if (parsedQs.length === 0) {
           toast.error("No questions were detected in the document.", { id: 'examWordUpload' });
@@ -679,6 +737,27 @@ export default function ExamBuilder() {
           </div>
         )}
       </div>
+
+      {id && (
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" disabled={checkingQuestions} onClick={async () => {
+            try {
+              setCheckingQuestions(true);
+              const res = await adminAPI.getQuestionCheck(id);
+              setQuestionCheck({ title: 'Saved paper check', check: res.data?.data });
+            } catch (error: any) {
+              toast.error(error?.response?.data?.message || 'Could not check questions');
+            } finally {
+              setCheckingQuestions(false);
+            }
+          }}>
+            {checkingQuestions ? 'Checking...' : 'Check saved questions'}
+          </Button>
+        </div>
+      )}
+      {questionCheck && (
+        <QuestionCheckSummary title={questionCheck.title} check={questionCheck.check} onClose={() => setQuestionCheck(null)} />
+      )}
 
       {activeTab === 'settings' ? (
         <Card className="p-6 space-y-8">
@@ -787,6 +866,9 @@ export default function ExamBuilder() {
             {examData.accessMode === 'PAID' && <Input label="Standalone test price (optional)" type="number" min="0" value={examData.accessPrice} onChange={(e) => setExamData({ ...examData, accessPrice: Number(e.target.value) || 0 })} />}
           </div>
 
+          {isNeetExam ? (
+            <p className="text-sm text-gray-500">This is a NEET test, so students do not see an Expected JEE Main percentile.</p>
+          ) : (
           <div className="space-y-2">
             <h3 className="text-lg font-semibold border-b pb-2">Level vs JEE Main</h3>
             <p className="text-sm text-gray-500">Used for the student&apos;s Expected JEE Main percentile. Check: would a student who scores 50% here also score about 50% in a real JEE Main shift? If yes, choose 3.</p>
@@ -811,6 +893,7 @@ export default function ExamBuilder() {
               </div>
             )}
           </div>
+          )}
 
           <div className="space-y-4">
             <h3 className="text-lg font-semibold border-b pb-2">Security & Proctoring</h3>
@@ -1183,6 +1266,19 @@ export default function ExamBuilder() {
                                       onChange={(content) => setEditQuestionState({...editQuestionState, questionText: content})}
                                     />
                                   </div>
+                                  {(!editQuestionState.options?.length || ['INTEGER', 'NUMERICAL', 'FILL_BLANKS', 'SUBJECTIVE'].includes(editQuestionState.type)) && (
+                                    <div>
+                                      <label htmlFor={`answer-${idx}`} className="text-xs font-semibold text-gray-500 block mb-1">Correct Answer</label>
+                                      <input
+                                        id={`answer-${idx}`}
+                                        type="text"
+                                        className="w-full border border-gray-300 rounded p-2 text-sm bg-white focus:border-primary-500 focus:ring-1 focus:ring-primary-500"
+                                        value={editQuestionState.correctAnswerText || ''}
+                                        onChange={(e) => setEditQuestionState({...editQuestionState, correctAnswerText: e.target.value})}
+                                        placeholder="e.g. 45"
+                                      />
+                                    </div>
+                                  )}
                                   <div className="space-y-4">
                                     <div className="flex justify-between items-center border-b pb-1">
                                       <label className="text-xs font-semibold text-gray-500 block">Options</label>
@@ -1224,12 +1320,14 @@ export default function ExamBuilder() {
                                             <Trash2 className="w-4 h-4" />
                                           </button>
                                           <input 
-                                            type="radio"
+                                            type={editQuestionState.type === 'MULTIPLE_CORRECT' ? 'checkbox' : 'radio'}
                                             name={`correct-${idx}`}
-                                            checked={opt.isCorrect}
+                                            checked={Boolean(opt.isCorrect)}
                                             className="w-4 h-4 text-primary-600"
                                             onChange={() => {
-                                              const newOpts = editQuestionState.options.map((o, i) => ({...o, isCorrect: i === oIdx}));
+                                              const newOpts = editQuestionState.options.map((o, i) => editQuestionState.type === 'MULTIPLE_CORRECT'
+                                                ? (i === oIdx ? {...o, isCorrect: !o.isCorrect} : o)
+                                                : {...o, isCorrect: i === oIdx});
                                               setEditQuestionState({...editQuestionState, options: newOpts});
                                             }}
                                           />
@@ -1247,7 +1345,9 @@ export default function ExamBuilder() {
                                   </div>
                                   <div className="flex gap-2 justify-end">
                                     <Button variant="ghost" size="sm" onClick={cancelEdit}>Cancel</Button>
-                                    <Button variant="primary" size="sm" onClick={saveEdit}>Save Question</Button>
+                                    <Button variant="primary" size="sm" onClick={saveEdit} disabled={savingQuestion}>
+                                      {savingQuestion ? 'Saving...' : 'Save question'}
+                                    </Button>
                                   </div>
                                 </div>
                               ) : (

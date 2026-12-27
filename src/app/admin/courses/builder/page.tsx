@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -83,6 +83,7 @@ function CourseBuilderContent() {
   const [showPreviewMobile, setShowPreviewMobile] = useState(false);
 
   // Form State
+  const savedEndDate = useRef('');
   const [form, setForm] = useState({
     name: '',
     subtitle: '',
@@ -151,6 +152,7 @@ function CourseBuilderContent() {
         .then(data => {
           if (data.success && data.data) {
             const c = data.data;
+            savedEndDate.current = c.endDate ? new Date(c.endDate).toISOString().split('T')[0] : '';
             setForm({
               name: c.name || '',
               subtitle: c.subtitle || '',
@@ -392,7 +394,8 @@ function CourseBuilderContent() {
     if (start && end && !isNaN(start.getTime()) && !isNaN(end.getTime()) && start > end) {
       return 'Course start date must be on or before the end date.';
     }
-    if (end && !isNaN(end.getTime()) && end < new Date(new Date().setHours(0, 0, 0, 0))) {
+    // A course that has already ended can still be edited; only a newly typed past date is refused.
+    if (form.endDate !== savedEndDate.current && end && !isNaN(end.getTime()) && end < new Date(new Date().setHours(0, 0, 0, 0))) {
       return 'Course end date cannot be in the past.';
     }
     return null;

@@ -29,13 +29,16 @@ export const studentAPI = {
   getUsers: (params) => axiosInstance.get('/users', { params }),
   updateMe: (data) => axiosInstance.put('/users/me', data),
   getResources: (params) => axiosInstance.get('/resources', { params }),
-  getRecordings: () => axiosInstance.get('/meetonline/recordings'),
-  getRoomRecordings: (roomCode) => axiosInstance.get(`/meetonline/recordings/${roomCode}`),
+  getRecordings: () => axiosInstance.get('/live-classes/recordings'),
   
   // Exams
   getExams: () => axiosInstance.get('/exams/student/my-exams'),
+  getFreeTests: () => axiosInstance.get('/exams/student/free-tests'),
+  getNextTest: () => axiosInstance.get('/exams/student/next-test'),
+  getInProgressAttempt: () => axiosInstance.get('/exams/student/in-progress'),
   getExamAnalysis: (id) => axiosInstance.get(`/exams/${id}/analysis`),
-  startExam: (id) => axiosInstance.post(`/exams/${id}/start`),
+  // Send {} and not null: axios turns null into the text "null", which the server rejects.
+  startExam: (id, { lowData = false } = {}) => axiosInstance.post(`/exams/${id}/start`, {}, lowData ? { params: { lowData: 1 } } : undefined),
   saveAnswer: (id, data) => axiosInstance.post(`/exams/${id}/save-answer`, data),
   submitExam: (id, data) => axiosInstance.post(`/exams/${id}/submit`, data),
   uploadSnapshot: (id, formData) => axiosInstance.post(`/exams/${id}/snapshot`, formData, {

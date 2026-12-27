@@ -5,7 +5,14 @@ const { getTopicFlag } = require('../arke-portal/portal.rules');
 const FlagService = require('../performance-flags/performance-flags.service');
 const { createRemedialSessions } = require('../arke-portal/remedial.service');
 const { gradeAnswer, findStudentAnswer, answerHasValue } = require('./answer-grading');
+const { loadPaper } = require('./paper-as-taken');
+const { snapshotEntry, snapshotMap, isStaleAttempt, gradeForReview, storedTotals } = require('./grading-snapshot');
 const { computeExpectedPercentile, resolveLevel, resolveConfig, isNeetPaper } = require('./jee-percentile');
+const { weakestChapters, resultSummary, missingChapterIds } = require('./result-summary');
+const { secondsLeftFor } = require('./attempt-time');
+const { checkQuestions } = require('./question-check');
+const { checkQuestionsWithImages } = require('./question-images');
+const { lowDataQuestion, wantsLowData, requestOrigin } = require('../media-img/low-data');
 
 // questionImageUrl (set by the ARKE paper import) was never shown by the app
 // or the web player, so graph/diagram questions had no picture. Put it into
@@ -34,6 +41,11 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
   };
   let nestedStats = {};
   const timingStats = { recorded: 0, tooFast: 0, timeHeavy: 0, normal: 0, totalSeconds: 0 };
+  // Prefer what the attempt was graded against at submit (grading-snapshot.js);
+  // older attempts are re-graded only where the question/option ids still match.
+  const reviewCtx = { snapshotById: snapshotMap(submission), stale: false, submitted: Boolean(storedTotals(submission)) };
+  if (!reviewCtx.snapshotById) reviewCtx.stale = isStaleAttempt(submission, questions);
+  let reviewUnavailableCount = 0;
 
   const detailedQuestions = questions.map(q => {
     const qObj = q.toObject();
@@ -106,8 +118,17 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
     qObj.timingCategory = 'UNRECORDED';
     // Shared with submitExam (answer-grading.js). A question only marked for
     // review, with no value, is not attempted.
-    const { attempted, isCorrect } = gradeAnswer(q, userAns);
+    const review = gradeForReview(q, userAns, reviewCtx);
+    const { attempted, isCorrect } = review;
     let marksObtained = 0;
+    if (review.reviewUnavailable) {
+      reviewUnavailableCount++;
+      qObj.reviewUnavailable = true;
+    }
+    if (review.snapshot) {
+      qObj.gradedCorrectOptionIds = review.snapshot.correctOptionIds || [];
+      qObj.gradedCorrectAnswerText = review.snapshot.correctAnswerText || '';
+    }
 
     if (attempted) {
       subjectStats[subject].attempted++;
@@ -116,35 +137,35 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
       nestedStats[subject][topic][diff].attempted++;
 
       if (isCorrect) {
+        marksObtained = review.snapshot || review.savedResult ? review.marksObtained : qMarks;
         subjectStats[subject].correct++;
-        subjectStats[subject].score += qMarks;
+        subjectStats[subject].score += marksObtained;
 
         topicStats[topic].correct++;
-        topicStats[topic].score += qMarks;
+        topicStats[topic].score += marksObtained;
 
         difficultyStats[diff].correct++;
-        difficultyStats[diff].score += qMarks;
+        difficultyStats[diff].score += marksObtained;
         
         nestedStats[subject][topic][diff].correct++;
-        nestedStats[subject][topic][diff].score += qMarks;
+        nestedStats[subject][topic][diff].score += marksObtained;
 
-        score += qMarks;
-        marksObtained = qMarks;
+        score += marksObtained;
       } else {
+        marksObtained = review.snapshot || review.savedResult ? review.marksObtained : -qNegativeMarks;
         subjectStats[subject].wrong++;
-        subjectStats[subject].score -= qNegativeMarks;
+        subjectStats[subject].score += marksObtained;
 
         topicStats[topic].wrong++;
-        topicStats[topic].score -= qNegativeMarks;
+        topicStats[topic].score += marksObtained;
 
         difficultyStats[diff].wrong++;
-        difficultyStats[diff].score -= qNegativeMarks;
+        difficultyStats[diff].score += marksObtained;
         
         nestedStats[subject][topic][diff].wrong++;
-        nestedStats[subject][topic][diff].score -= qNegativeMarks;
+        nestedStats[subject][topic][diff].score += marksObtained;
 
-        score -= qNegativeMarks;
-        marksObtained = -qNegativeMarks;
+        score += marksObtained;
       }
     }
 
@@ -199,6 +220,13 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
     }
   }
 
+  // A submitted attempt always reports the numbers saved at submit, so a
+  // later change to the questions can never change the result.
+  const stored = storedTotals(submission);
+  if (reviewCtx.snapshotById) {
+    totalMarks = [...reviewCtx.snapshotById.values()].reduce((sum, r) => sum + (Number(r.marks) || 0), 0);
+  }
+
   return {
     subjectStats,
     topicStats,
@@ -206,7 +234,12 @@ const calculateAnalysisData = (submission, questions, averageTimeByQuestion = ne
     nestedStats,
     detailedQuestions,
     totalMarks,
-    score,
+    score: stored ? stored.score : score,
+    totalCorrect: stored ? stored.totalCorrect : detailedQuestions.filter(q => q.attempted && q.isCorrect).length,
+    totalWrong: stored ? stored.totalWrong : detailedQuestions.filter(q => q.attempted && !q.isCorrect).length,
+    totalUnattempted: stored ? stored.totalUnattempted : detailedQuestions.filter(q => !q.attempted).length,
+    storedResult: Boolean(stored),
+    reviewUnavailableCount,
     timingStats: { ...timingStats, averageSeconds: timingStats.recorded > 0 ? Math.round(timingStats.totalSeconds / timingStats.recorded) : 0 }
   };
 };
@@ -275,6 +308,41 @@ const expectedPercentileForResult = async (submission, exam, score, totalMarks) 
 };
 exports._expectedPercentileForResult = expectedPercentileForResult;
 
+// "Result in one screen": headline numbers + 3 weakest chapters, and the
+// low-data image rewrite, added to every analysis response.
+const resultExtras = async (req, submission, examDoc, analysis, jee) => {
+  const ids = missingChapterIds(analysis.detailedQuestions);
+  const chapterNames = new Map();
+  if (ids.length) {
+    const { QuestionChapter } = require('./category.model');
+    const rows = await QuestionChapter.find({ _id: { $in: ids } }).select('name').lean();
+    rows.forEach((r) => chapterNames.set(String(r._id), r.name));
+  }
+  if (wantsLowData(req)) {
+    const origin = requestOrigin(req);
+    analysis.detailedQuestions.forEach((q) => lowDataQuestion(q, origin));
+  }
+  const summary = resultSummary({
+    detailedQuestions: analysis.detailedQuestions,
+    score: analysis.score,
+    totalMarks: analysis.totalMarks,
+    timeUsedSeconds: getAttemptSeconds(submission),
+    durationMinutes: examDoc?.settings?.durationMinutes,
+    expectedJeePercentile: jee.expectedJeePercentile,
+  });
+  if (analysis.storedResult) {
+    const attempted = analysis.totalCorrect + analysis.totalWrong;
+    summary.correct = analysis.totalCorrect;
+    summary.wrong = analysis.totalWrong;
+    summary.unattempted = analysis.totalUnattempted;
+    summary.accuracy = attempted ? Math.round((analysis.totalCorrect / attempted) * 100) : 0;
+  }
+  return {
+    summary,
+    weakChapters: weakestChapters(analysis.detailedQuestions, chapterNames),
+  };
+};
+
 const getQuestionAverageTimes = async (examId) => {
   const ExamSubmission = require('./exam-submission.model');
   const rows = await ExamSubmission.aggregate([
@@ -286,9 +354,19 @@ const getQuestionAverageTimes = async (examId) => {
   return new Map(rows.map(row => [String(row._id), Math.round(row.averageTimeSeconds)]));
 };
 
+// The exam window must close after it opens. Returns a message, or null.
+const examTimesError = (settings) => {
+  const start = new Date(settings?.startTime ?? NaN).getTime();
+  const end = new Date(settings?.endTime ?? NaN).getTime();
+  return end <= start ? 'End time must be after the start time.' : null;
+};
+exports._examTimesError = examTimesError;
+
 exports.createExam = async (req, res) => {
   try {
     const { title, description, examType, assignedBatches, settings, security, accessMode, accessPrice, jeeLevel } = req.body;
+    const timesError = examTimesError(settings);
+    if (timesError) return res.status(400).json({ success: false, message: timesError });
     
     const exam = new Exam({
       title,
@@ -320,7 +398,13 @@ exports.createExam = async (req, res) => {
 exports.updateExam = async (req, res) => {
   try {
     const { title, description, examType, assignedBatches, settings, security, status, accessMode, accessPrice, jeeLevel } = req.body;
-    const update = { title, description, examType, assignedBatches, settings, security, status, accessMode: accessMode === 'FREE' ? 'FREE' : 'PAID', accessPrice: Number(accessPrice) || 0 };
+    const timesError = examTimesError(settings);
+    if (timesError) return res.status(400).json({ success: false, message: timesError });
+    const update = { title, description, examType, assignedBatches, settings, security, status };
+    // Only touch access fields that were sent: saving just the dates must not
+    // turn a FREE test back into a PAID one.
+    if (Object.prototype.hasOwnProperty.call(req.body, 'accessMode')) update.accessMode = accessMode === 'FREE' ? 'FREE' : 'PAID';
+    if (Object.prototype.hasOwnProperty.call(req.body, 'accessPrice')) update.accessPrice = Number(accessPrice) || 0;
     // Saved percentiles keep the old level until the admin presses Re-run.
     if (parseJeeLevel(jeeLevel)) update.jeeLevel = parseJeeLevel(jeeLevel);
     const exam = await Exam.findOneAndUpdate(
@@ -330,6 +414,47 @@ exports.updateExam = async (req, res) => {
     );
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
     res.status(200).json({ success: true, message: 'Exam updated successfully', data: exam });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PATCH /exams/:id/archive  { archived: true|false }
+// Archived exams are hidden from students (every student list asks for
+// status 'PUBLISHED'); unarchiving puts the exam back as a DRAFT.
+exports.archiveExam = async (req, res) => {
+  try {
+    const archived = req.body?.archived !== false && req.body?.archived !== 'false';
+    const exam = await Exam.findOneAndUpdate(
+      { _id: req.params.id, institute: req.user.instituteId },
+      { status: archived ? 'ARCHIVED' : 'DRAFT' },
+      { new: true }
+    );
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    res.status(200).json({ success: true, message: archived ? 'Exam archived' : 'Exam unarchived', data: exam });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// DELETE /exams/:id — only an exam nobody has attempted; otherwise archive it.
+exports.deleteExam = async (req, res) => {
+  try {
+    const ExamSubmission = require('./exam-submission.model');
+    const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('_id title');
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    const attempts = await ExamSubmission.countDocuments({ exam: exam._id });
+    if (attempts > 0) {
+      return res.status(409).json({
+        success: false,
+        message: `This exam has ${attempts} attempt${attempts === 1 ? '' : 's'} and cannot be deleted. Archive it instead to hide it from students.`,
+      });
+    }
+    // hardDelete: the global soft-delete override (softDeletePlugin) would be
+    // a no-op here, as these schemas have no isDeleted path.
+    await ExamQuestion.deleteMany({ exam: exam._id }, { hardDelete: true });
+    await Exam.deleteOne({ _id: exam._id }, { hardDelete: true });
+    res.status(200).json({ success: true, message: 'Exam deleted' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -390,11 +515,105 @@ exports.parseWordFile = async (req, res) => {
     res.status(200).json({
       success: true,
       message: 'File parsed successfully',
-      data: questions
+      data: questions,
+      questionCheck: await checkQuestionsWithImages(questions),
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error parsing word file: ' + error.message });
   }
+};
+
+const isObjectId = (v) => Boolean(v) && require('mongoose').Types.ObjectId.isValid(v) && /^[0-9a-f]{24}$/i.test(String(v));
+
+// One incoming question -> the fields to save: subject/chapter/topic looked
+// up (or created) by id or name. Option ids are kept when given, so editing
+// or re-uploading a question never orphans the answers already saved for it.
+const buildQuestionFields = async (q, { examId, instituteId, userId, order }) => {
+  const { QuestionCategory, QuestionChapter, QuestionTopic } = require('./category.model');
+  const { _id, id, createdAt, updatedAt, __v, ...rest } = q;
+
+  // Determine Subject
+  let subjectId = rest.subject || rest.subjectId;
+  if (typeof subjectId === 'object' && subjectId !== null) {
+    subjectId = subjectId._id || subjectId.id;
+  }
+  
+  const subjectName = q.subjectName || (q.subject && typeof q.subject === 'object' ? q.subject.name : (typeof q.subject === 'string' ? q.subject : null)) || 'General';
+  
+  let subjectObj = null;
+  if (subjectId && require('mongoose').Types.ObjectId.isValid(subjectId)) {
+    subjectObj = await QuestionCategory.findById(subjectId);
+  }
+  if (!subjectObj) {
+    subjectObj = await QuestionCategory.findOne({ name: subjectName, institute: instituteId });
+    if (!subjectObj) {
+      subjectObj = await QuestionCategory.create({ name: subjectName, institute: instituteId, createdBy: userId });
+    }
+  }
+
+  // Determine Chapter
+  let chapterId = rest.chapter || rest.chapterId;
+  if (typeof chapterId === 'object' && chapterId !== null) {
+    chapterId = chapterId._id || chapterId.id;
+  }
+  const chapterName = q.chapterName || (q.chapter && typeof q.chapter === 'object' ? q.chapter.name : (typeof q.chapter === 'string' ? q.chapter : null)) || 'General';
+  
+  let chapterObj = null;
+  if (chapterId && require('mongoose').Types.ObjectId.isValid(chapterId)) {
+    chapterObj = await QuestionChapter.findById(chapterId);
+  }
+  if (!chapterObj) {
+    chapterObj = await QuestionChapter.findOne({ name: chapterName, subject: subjectObj._id });
+    if (!chapterObj) {
+      chapterObj = await QuestionChapter.create({ name: chapterName, subject: subjectObj._id, createdBy: userId });
+    }
+  }
+
+  // Determine Topic
+  let topicId = rest.topic || rest.topicId;
+  if (typeof topicId === 'object' && topicId !== null) {
+    topicId = topicId._id || topicId.id;
+  }
+  const topicName = q.topicName || (q.topic && typeof q.topic === 'object' ? q.topic.name : (typeof q.topic === 'string' ? q.topic : null)) || 'General';
+  
+  let topicObj = null;
+  if (topicId && require('mongoose').Types.ObjectId.isValid(topicId)) {
+    topicObj = await QuestionTopic.findById(topicId);
+  }
+  if (!topicObj) {
+    topicObj = await QuestionTopic.findOne({ name: topicName, chapter: chapterObj._id, subject: subjectObj._id });
+    if (!topicObj) {
+      topicObj = await QuestionTopic.create({ name: topicName, chapter: chapterObj._id, subject: subjectObj._id, createdBy: userId });
+    }
+  }
+
+  const cleanOptions = rest.options?.map(opt => {
+    const { _id: optId, id: optAltId, ...optRest } = opt;
+    const keepId = isObjectId(optId) ? optId : (isObjectId(optAltId) ? optAltId : null);
+    return keepId ? { _id: keepId, ...optRest } : optRest;
+  }) || [];
+
+  const fields = {
+    ...rest,
+    options: cleanOptions,
+    subject: subjectObj._id,
+    chapter: chapterObj._id,
+    topic: topicObj._id,
+    subjectName: subjectObj.name,
+    chapterName: chapterObj.name,
+    topicName: topicObj.name,
+    difficulty: q.difficulty || 'Medium',
+    exam: examId,
+  };
+  if (order !== undefined) fields.order = order;
+  return fields;
+};
+
+const recountExamTotals = async (exam) => {
+  const rows = await ExamQuestion.find({ exam: exam._id }).select('marks').lean();
+  exam.totalQuestions = rows.length;
+  exam.totalMarks = rows.reduce((sum, q) => sum + (Number(q.marks) || 0), 0);
+  await exam.save();
 };
 
 exports.addQuestions = async (req, res) => {
@@ -404,94 +623,54 @@ exports.addQuestions = async (req, res) => {
 
     const exam = await Exam.findById(examId);
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    if (!Array.isArray(questions)) return res.status(400).json({ success: false, message: 'questions must be an array' });
 
-    const { QuestionCategory, QuestionChapter, QuestionTopic } = require('./category.model');
     const instituteId = req.user.instituteId;
     const userId = req.user.userId;
+    const mongoose = require('mongoose');
+
+    // Questions already on this exam keep their _id (updated in place), new
+    // ones are inserted, and only the ones left out are deleted, so answers
+    // saved by past attempts still point at the right question.
+    const existing = await ExamQuestion.find({ exam: examId }).select('_id').lean();
+    const existingIds = new Set(existing.map((q) => String(q._id)));
+    const keptIds = new Set();
 
     const docs = [];
+    const ops = [];
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
-      const { _id, id, createdAt, updatedAt, __v, ...rest } = q;
-      
-      // Determine Subject
-      let subjectId = rest.subject || rest.subjectId;
-      if (typeof subjectId === 'object' && subjectId !== null) {
-        subjectId = subjectId._id || subjectId.id;
+      const fields = await buildQuestionFields(q, { examId, instituteId, userId, order: i + 1 });
+      docs.push(fields);
+      const incomingId = String(q._id || q.id || '');
+      if (existingIds.has(incomingId) && !keptIds.has(incomingId)) {
+        keptIds.add(incomingId);
+        ops.push({ id: incomingId, fields });
+      } else {
+        const newId = new mongoose.Types.ObjectId();
+        keptIds.add(String(newId));
+        ops.push({ id: null, fields: { _id: newId, ...fields } });
       }
-      
-      const subjectName = q.subjectName || (q.subject && typeof q.subject === 'object' ? q.subject.name : (typeof q.subject === 'string' ? q.subject : null)) || 'General';
-      
-      let subjectObj = null;
-      if (subjectId && require('mongoose').Types.ObjectId.isValid(subjectId)) {
-        subjectObj = await QuestionCategory.findById(subjectId);
-      }
-      if (!subjectObj) {
-        subjectObj = await QuestionCategory.findOne({ name: subjectName, institute: instituteId });
-        if (!subjectObj) {
-          subjectObj = await QuestionCategory.create({ name: subjectName, institute: instituteId, createdBy: userId });
-        }
-      }
-
-      // Determine Chapter
-      let chapterId = rest.chapter || rest.chapterId;
-      if (typeof chapterId === 'object' && chapterId !== null) {
-        chapterId = chapterId._id || chapterId.id;
-      }
-      const chapterName = q.chapterName || (q.chapter && typeof q.chapter === 'object' ? q.chapter.name : (typeof q.chapter === 'string' ? q.chapter : null)) || 'General';
-      
-      let chapterObj = null;
-      if (chapterId && require('mongoose').Types.ObjectId.isValid(chapterId)) {
-        chapterObj = await QuestionChapter.findById(chapterId);
-      }
-      if (!chapterObj) {
-        chapterObj = await QuestionChapter.findOne({ name: chapterName, subject: subjectObj._id });
-        if (!chapterObj) {
-          chapterObj = await QuestionChapter.create({ name: chapterName, subject: subjectObj._id, createdBy: userId });
-        }
-      }
-
-      // Determine Topic
-      let topicId = rest.topic || rest.topicId;
-      if (typeof topicId === 'object' && topicId !== null) {
-        topicId = topicId._id || topicId.id;
-      }
-      const topicName = q.topicName || (q.topic && typeof q.topic === 'object' ? q.topic.name : (typeof q.topic === 'string' ? q.topic : null)) || 'General';
-      
-      let topicObj = null;
-      if (topicId && require('mongoose').Types.ObjectId.isValid(topicId)) {
-        topicObj = await QuestionTopic.findById(topicId);
-      }
-      if (!topicObj) {
-        topicObj = await QuestionTopic.findOne({ name: topicName, chapter: chapterObj._id, subject: subjectObj._id });
-        if (!topicObj) {
-          topicObj = await QuestionTopic.create({ name: topicName, chapter: chapterObj._id, subject: subjectObj._id, createdBy: userId });
-        }
-      }
-
-      const cleanOptions = rest.options?.map(opt => {
-        const { _id, id, ...optRest } = opt;
-        return optRest;
-      }) || [];
-
-      docs.push({
-        ...rest,
-        options: cleanOptions,
-        subject: subjectObj._id,
-        chapter: chapterObj._id,
-        topic: topicObj._id,
-        subjectName: subjectObj.name,
-        chapterName: chapterObj.name,
-        topicName: topicObj.name,
-        difficulty: q.difficulty || 'Medium',
-        exam: examId,
-        order: i + 1,
-      });
     }
 
-    // Delete existing questions and insert new ones (full replace for simplicity)
-    await ExamQuestion.deleteMany({ exam: examId });
-    await ExamQuestion.insertMany(docs);
+    // Validate everything before writing anything.
+    for (const op of ops) {
+      const err = new ExamQuestion(op.fields).validateSync();
+      if (err) return res.status(400).json({ success: false, message: err.message });
+    }
+
+    const writes = ops.map((op) => (op.id
+      ? { updateOne: { filter: { _id: op.id, exam: examId }, update: { $set: op.fields } } }
+      : { insertOne: { document: op.fields } }));
+    // Only the questions left out are removed. Once someone has attempted the
+    // exam they are kept, marked deleted, so past results still show their own
+    // questions (paper-as-taken.js); otherwise they are really deleted.
+    const leftOut = { exam: examId, _id: { $nin: [...keptIds] }, isDeleted: { $ne: true } };
+    const attempted = await require('./exam-submission.model').exists({ exam: examId });
+    writes.push(attempted
+      ? { updateMany: { filter: leftOut, update: { $set: { isDeleted: true, deletedAt: new Date() } } } }
+      : { deleteMany: { filter: leftOut } });
+    await ExamQuestion.bulkWrite(writes);
 
     // Update total marks and questions
     const totalMarks = docs.reduce((sum, q) => sum + (Number(q.marks) || 0), 0);
@@ -501,10 +680,51 @@ exports.addQuestions = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: 'Questions updated successfully'
+      message: 'Questions updated successfully',
+      // Upload summary for the admin: counts and any broken questions.
+      questionCheck: await checkQuestionsWithImages(docs),
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// PUT /exams/:id/questions/:questionId — edit one question in place. Its _id
+// and option _ids are kept; the exam totals are recounted.
+exports.updateQuestion = async (req, res) => {
+  try {
+    const { id: examId, questionId } = req.params;
+    const exam = await Exam.findOne({ _id: examId, institute: req.user.instituteId });
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    if (!isObjectId(questionId)) return res.status(404).json({ success: false, message: 'Question not found' });
+
+    const question = await ExamQuestion.findOne({ _id: questionId, exam: exam._id });
+    if (!question) return res.status(404).json({ success: false, message: 'Question not found' });
+
+    const incoming = req.body?.question || req.body || {};
+    const fields = await buildQuestionFields(incoming, {
+      examId: exam._id,
+      instituteId: req.user.instituteId,
+      userId: req.user.userId,
+      order: incoming.order !== undefined ? Number(incoming.order) : undefined,
+    });
+    const marksBefore = [question.marks, question.negativeMarks].join('|');
+    question.set(fields);
+    await question.save();
+
+    if ([question.marks, question.negativeMarks].join('|') !== marksBefore) {
+      await recountExamTotals(exam);
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Question updated successfully',
+      data: question,
+      questionCheck: checkQuestions([question.toObject()]),
+    });
+  } catch (error) {
+    const status = error?.name === 'ValidationError' || error?.name === 'CastError' ? 400 : 500;
+    res.status(status).json({ success: false, message: error.message });
   }
 };
 
@@ -568,15 +788,23 @@ exports.getLiveMonitoringData = async (req, res) => {
 exports.getStudentExams = async (req, res) => {
   try {
     const Batch = require('../batches/batches.model');
-    const studentClasses = await Batch.find({ students: req.user.userId }).select('_id');
-    const classIds = studentClasses.map(c => c._id);
+    const { hasFeatureAccess } = require('../../middlewares/contentAccess.middleware');
+    const hasTestSeries = await hasFeatureAccess(req.user.userId, 'testSeries');
+
+    // FREE tests are open to every signed-in student of the institute; batch
+    // tests only when the student's plan includes the test series.
+    const or = [{ accessMode: 'FREE' }];
+    if (hasTestSeries) {
+      const studentClasses = await Batch.find({ students: req.user.userId }).select('_id');
+      or.push({ assignedBatches: { $in: studentClasses.map(c => c._id) } });
+    }
 
     const exams = await Exam.find({
       institute: req.user.instituteId,
       status: 'PUBLISHED',
-      assignedBatches: { $in: classIds }
+      $or: or
     })
-    .select('title settings security status totalQuestions totalMarks examType assignedBatches')
+    .select('title settings security status totalQuestions totalMarks examType assignedBatches accessMode accessPrice')
     .sort({ 'settings.startTime': 1 });
 
     const ExamSubmission = require('./exam-submission.model');
@@ -692,14 +920,13 @@ exports.getParentExamAnalysis = async (req, res) => {
       return res.status(403).json({ success: false, message: `Results will be available after ${lockedUntil.toISOString()}`, resultsAvailableAt: lockedUntil });
     }
 
-    // Fetch all questions with correct answers
-    const questions = await ExamQuestion.find({ exam: examId })
-      .populate('subject', 'name')
-      .populate('topic', 'name')
-      .sort('order');
+    // The questions of this attempt, with correct answers (they may have been
+    // replaced by a later upload).
+    const questions = await loadPaper(submission);
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
+    const extras = await resultExtras(req, submission, examDoc, analysis, jee);
 
     res.status(200).json({
       success: true,
@@ -714,9 +941,15 @@ exports.getParentExamAnalysis = async (req, res) => {
         submittedAt: submission.endTime || submission.updatedAt,
         totalMarks: analysis.totalMarks,
         score: analysis.score,
+        totalCorrect: analysis.totalCorrect,
+        totalWrong: analysis.totalWrong,
+        totalUnattempted: analysis.totalUnattempted,
+        reviewUnavailableCount: analysis.reviewUnavailableCount,
         timingStats: analysis.timingStats,
         expectedJeePercentile: jee.expectedJeePercentile,
         jeeLevel: jee.jeeLevel,
+        summary: extras.summary,
+        weakChapters: extras.weakChapters,
       }
     });
 
@@ -747,14 +980,13 @@ exports.getExamAnalysis = async (req, res) => {
       return res.status(403).json({ success: false, message: `Results will be available after ${lockedUntil.toISOString()}`, resultsAvailableAt: lockedUntil });
     }
 
-    // Fetch all questions with correct answers
-    const questions = await ExamQuestion.find({ exam: examId })
-      .populate('subject', 'name')
-      .populate('topic', 'name')
-      .sort('order');
+    // The questions of this attempt, with correct answers (they may have been
+    // replaced by a later upload).
+    const questions = await loadPaper(submission);
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
+    const extras = await resultExtras(req, submission, examDoc, analysis, jee);
 
     res.status(200).json({
       success: true,
@@ -770,9 +1002,15 @@ exports.getExamAnalysis = async (req, res) => {
         submittedAt: submission.endTime || submission.updatedAt,
         totalMarks: analysis.totalMarks,
         score: analysis.score,
+        totalCorrect: analysis.totalCorrect,
+        totalWrong: analysis.totalWrong,
+        totalUnattempted: analysis.totalUnattempted,
+        reviewUnavailableCount: analysis.reviewUnavailableCount,
         timingStats: analysis.timingStats,
         expectedJeePercentile: jee.expectedJeePercentile,
         jeeLevel: jee.jeeLevel,
+        summary: extras.summary,
+        weakChapters: extras.weakChapters,
       }
     });
 
@@ -795,16 +1033,15 @@ exports.getAdminExamAnalysis = async (req, res) => {
     }
 
     const examId = submission.exam;
-    const examDoc = await Exam.findById(examId).select('title jeeLevel institute assignedBatches');
+    const examDoc = await Exam.findById(examId).select('title jeeLevel institute settings assignedBatches');
 
-    // Fetch all questions with correct answers
-    const questions = await ExamQuestion.find({ exam: examId })
-      .populate('subject', 'name')
-      .populate('topic', 'name')
-      .sort('order');
+    // The questions of this attempt, with correct answers (they may have been
+    // replaced by a later upload).
+    const questions = await loadPaper(submission);
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
+    const extras = await resultExtras(req, submission, examDoc, analysis, jee);
 
     res.status(200).json({
       success: true,
@@ -821,9 +1058,15 @@ exports.getAdminExamAnalysis = async (req, res) => {
         student: submission.student || submission.publicUser,
         totalMarks: analysis.totalMarks,
         score: analysis.score,
+        totalCorrect: analysis.totalCorrect,
+        totalWrong: analysis.totalWrong,
+        totalUnattempted: analysis.totalUnattempted,
+        reviewUnavailableCount: analysis.reviewUnavailableCount,
         timingStats: analysis.timingStats,
         expectedJeePercentile: jee.expectedJeePercentile,
         jeeLevel: jee.jeeLevel,
+        summary: extras.summary,
+        weakChapters: extras.weakChapters,
       }
     });
 
@@ -899,6 +1142,8 @@ exports.startExam = async (req, res) => {
     }
 
     let submission = await ExamSubmission.findOne({ exam: examId, student: studentId });
+    // An open attempt is continued (e.g. after the app crashed), never restarted.
+    const resumed = Boolean(submission);
 
     if (!submission) {
       const now = Date.now();
@@ -922,8 +1167,13 @@ exports.startExam = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Exam already submitted' });
     }
 
+    const lowData = wantsLowData(req);
+    const origin = lowData ? requestOrigin(req) : null;
     const questions = (await ExamQuestion.find({ exam: examId }).select('-options.isCorrect -correctAnswerText').populate('subject', 'name').sort({ order: 1 }))
-      .map((q) => inlineQuestionImages(q.toObject()));
+      .map((q) => {
+        const qObj = inlineQuestionImages(q.toObject());
+        return lowData ? lowDataQuestion(qObj, origin) : qObj;
+      });
 
     res.status(200).json({
       success: true,
@@ -931,7 +1181,10 @@ exports.startExam = async (req, res) => {
         submission,
         questions,
         settings: exam.settings,
-        security: exam.security
+        security: exam.security,
+        resumed,
+        // Server clock, so a restarted app continues with the real time left.
+        secondsLeft: secondsLeftFor(exam.settings, submission),
       }
     });
   } catch (error) {
@@ -1179,12 +1432,14 @@ exports.submitExam = async (req, res) => {
     let unattempted = 0;
     let paperTotalMarks = 0;
     const topicScoresByKey = new Map();
+    const gradingSnapshot = [];
 
     questions.forEach(q => {
       const studentAns = findStudentAnswer(submission.answers, q?._id);
       // Same rules as the analysis (answer-grading.js), so the saved score
       // and the review agree. Marked-for-review with no value is unattempted.
       const graded = gradeAnswer(q, studentAns);
+      gradingSnapshot.push(snapshotEntry(q, graded));
       const qMarks = q.marks !== undefined && q.marks !== null ? q.marks : 4;
       paperTotalMarks += Number(qMarks) || 0;
       if (!graded.attempted) {
@@ -1214,6 +1469,7 @@ exports.submitExam = async (req, res) => {
     submission.totalCorrect = correct;
     submission.totalWrong = wrong;
     submission.totalUnattempted = unattempted;
+    submission.gradingSnapshot = gradingSnapshot;
 
     // Expected JEE Main percentile: worked out here, on the server, and saved
     // with the attempt so the app and website always show the same number.
@@ -1251,50 +1507,91 @@ exports.submitExam = async (req, res) => {
     res.status(200).json({
       success: true,
       message: 'Exam submitted successfully',
-      data: submission
+      // The grading snapshot holds the answer key: not sent before results open.
+      data: (() => { const out = submission.toObject(); delete out.gradingSnapshot; return out; })()
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 };
 
+// GET /exams/:id/question-check — the upload summary for any paper.
+exports.getQuestionCheck = async (req, res) => {
+  try {
+    const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('_id title');
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
+    const questions = await ExamQuestion.find({ exam: exam._id })
+      .select('type questionText questionImageUrl options explanation correctAnswerText marks order')
+      .sort({ order: 1 }).lean();
+    res.status(200).json({ success: true, data: { examId: exam._id, title: exam.title, ...await checkQuestionsWithImages(questions) } });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// Work out every saved Expected JEE Main percentile of one paper again.
+// Returns how many attempts were updated.
+const recalcExamPercentiles = async (exam, config) => {
+  const ExamSubmission = require('./exam-submission.model');
+  const questions = await ExamQuestion.find({ exam: exam._id }).select('marks').lean();
+  const totalMarks = questions.reduce((sum, q) => sum + (Number(q.marks ?? 4) || 0), 0);
+
+  const submissions = await ExamSubmission.find({
+    exam: exam._id,
+    status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
+  }).select('score').lean();
+
+  const isNeet = await isNeetExam(exam);
+  const ops = submissions.map((sub) => {
+    const { level, percentile } = isNeet
+        ? { level: resolveLevel(exam), percentile: null }
+        : workOutExpectedPercentile(exam, sub.score, totalMarks, config);
+    return {
+      updateOne: {
+        filter: { _id: sub._id },
+        update: percentile === null
+          ? { $unset: { expectedJeePercentile: 1 }, $set: { expectedJeeLevel: level } }
+          : { $set: { expectedJeePercentile: percentile, expectedJeeLevel: level } },
+      },
+    };
+  });
+  if (ops.length) await ExamSubmission.bulkWrite(ops);
+  return ops.length;
+};
+
 // Admin "Re-run": after a paper's level or the JEE table changes, work out
 // every saved Expected JEE Main percentile of this paper again.
 exports.recalculateJeePercentiles = async (req, res) => {
   try {
-    const ExamSubmission = require('./exam-submission.model');
     const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
-
-    const questions = await ExamQuestion.find({ exam: exam._id }).select('marks').lean();
-    const totalMarks = questions.reduce((sum, q) => sum + (Number(q.marks ?? 4) || 0), 0);
     const config = await getJeePercentileConfig(req.user.instituteId);
-
-    const submissions = await ExamSubmission.find({
-      exam: exam._id,
-      status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
-    }).select('score').lean();
-
-    const isNeet = await isNeetExam(exam);
-    const ops = submissions.map((sub) => {
-      const { level, percentile } = isNeet
-        ? { level: resolveLevel(exam), percentile: null }
-        : workOutExpectedPercentile(exam, sub.score, totalMarks, config);
-      return {
-        updateOne: {
-          filter: { _id: sub._id },
-          update: percentile === null
-            ? { $unset: { expectedJeePercentile: 1 }, $set: { expectedJeeLevel: level } }
-            : { $set: { expectedJeePercentile: percentile, expectedJeeLevel: level } },
-        },
-      };
-    });
-    if (ops.length) await ExamSubmission.bulkWrite(ops);
-
+    const updated = await recalcExamPercentiles(exam, config);
     res.status(200).json({
       success: true,
       message: 'Expected JEE Main percentiles recalculated',
-      data: { updated: ops.length, jeeLevel: resolveLevel(exam) },
+      data: { updated, jeeLevel: resolveLevel(exam) },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// System Settings "Re-run all": every paper of the institute, e.g. after the
+// JEE table or a level number changed, or to fill in attempts saved before
+// percentiles were stored.
+exports.recalculateAllJeePercentiles = async (req, res) => {
+  try {
+    const exams = await Exam.find({ institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
+    const config = await getJeePercentileConfig(req.user.instituteId);
+    let updated = 0;
+    for (const exam of exams) {
+      updated += await recalcExamPercentiles(exam, config);
+    }
+    res.status(200).json({
+      success: true,
+      message: 'Expected JEE Main percentiles recalculated for all tests',
+      data: { exams: exams.length, updated },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

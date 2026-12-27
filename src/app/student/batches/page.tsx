@@ -188,7 +188,7 @@ export default function MyBatchesPage() {
               <Compass className="text-emerald-400" size={24} />
               <div>
                 <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Available Batches</p>
-                <p className="text-2xl font-black text-white leading-none mt-0.5">{availableCourses.length}</p>
+                <p className="text-2xl font-black text-white leading-none mt-0.5">{filteredAvailableCourses.length}</p>
               </div>
             </div>
           </div>

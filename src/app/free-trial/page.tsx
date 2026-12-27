@@ -5,27 +5,40 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, CheckCircle2, User, Phone, Mail, GraduationCap } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { publicAPI } from "@/api/publicAPI";
+
+// NEET is held in May, so from June the next one is in the following year.
+function upcomingNeetYears() {
+  const now = new Date();
+  const first = now.getFullYear() + (now.getMonth() >= 5 ? 1 : 0);
+  return [first, first + 1, first + 2].map(String);
+}
 
 export default function FreeTrialPage() {
-  const router = useRouter();
+  const [years] = useState(upcomingNeetYears);
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
     email: "",
-    targetYear: "2024",
+    targetYear: years[0],
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    // Simulate API call
-    setTimeout(() => {
+    setError("");
+    try {
+      await publicAPI.requestFreeTrial(formData);
+      setSubmitted(true);
+    } catch (err) {
+      const message = (err as { response?: { data?: { message?: string } } }).response?.data?.message;
+      setError(message || "Could not send your request. Please check your internet connection and try again.");
+    } finally {
       setIsSubmitting(false);
-      // For now just redirect to login after capture
-      router.push("/login?trial=requested");
-    }, 1500);
+    }
   };
 
   return (
@@ -80,8 +93,16 @@ export default function FreeTrialPage() {
           {/* Right Panel: Form */}
           <div className="lg:col-span-3 p-10 sm:p-12">
             <div className="max-w-md mx-auto">
+              {submitted ? (
+                <div role="status" className="py-16 text-center">
+                  <CheckCircle2 className="w-14 h-14 mx-auto text-green-600 mb-5" />
+                  <h3 className="text-2xl font-black text-gray-900 mb-2">Request received</h3>
+                  <p className="text-gray-500">Thank you, {formData.name.trim()}. Our team will contact you on {formData.phone.trim()}.</p>
+                  <Link href="/explore-courses" className="inline-block mt-8 font-bold text-[#0033a0] hover:underline">Explore courses</Link>
+                </div>
+              ) : (<>
               <h3 className="text-2xl font-black text-gray-900 mb-2">Claim Your Free Access</h3>
-              <p className="text-gray-500 text-sm mb-8">Enter your details below to activate your 7-day free trial instantly. No credit card required.</p>
+              <p className="text-gray-500 text-sm mb-8">Enter your details below and our team will contact you to start your 7-day free trial. No credit card required.</p>
 
               <form onSubmit={handleSubmit} className="space-y-5">
                 {/* Name */}
@@ -131,9 +152,7 @@ export default function FreeTrialPage() {
                         onChange={(e) => setFormData({...formData, targetYear: e.target.value})}
                         className="block w-full pl-10 pr-3 py-3 border border-gray-200 rounded-xl bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0033a0] focus:border-transparent transition-all font-medium appearance-none"
                       >
-                        <option value="2024">NEET 2024</option>
-                        <option value="2025">NEET 2025</option>
-                        <option value="2026">NEET 2026</option>
+                        {years.map((year) => <option key={year} value={year}>NEET {year}</option>)}
                       </select>
                     </div>
                   </div>
@@ -157,6 +176,8 @@ export default function FreeTrialPage() {
                   </div>
                 </div>
 
+                {error && <p role="alert" className="text-sm font-semibold text-red-600">{error}</p>}
+
                 {/* Submit Button */}
                 <motion.button
                   whileHover={{ scale: 1.02 }}
@@ -170,7 +191,7 @@ export default function FreeTrialPage() {
                     <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                   ) : (
                     <>
-                      Activate Free Trial <ArrowRight className="w-5 h-5" />
+                      Request Free Trial <ArrowRight className="w-5 h-5" />
                     </>
                   )}
                 </motion.button>
@@ -179,6 +200,7 @@ export default function FreeTrialPage() {
                   By signing up, you agree to our Terms of Service & Privacy Policy.
                 </p>
               </form>
+              </>)}
             </div>
           </div>
 

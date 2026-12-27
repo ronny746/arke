@@ -243,7 +243,7 @@ async function main() {
 
     console.log('Demo teacher seed completed.');
     console.log(`Teacher login (web): ${DEMO.email} / ${DEMO.password}`);
-    console.log(`Teacher login (app): ${DEMO.phone} / OTP 123456`);
+    console.log(`Teacher login (app): ${DEMO.phone} / the OTP sent by SMS`);
     console.log(`Student login (web): ${DEMO.studentEmail} / ${DEMO.studentPassword}`);
     console.log(`Student login (app): ${DEMO.studentPhone} / OTP sent by SMS`);
     console.log(`Demo course: ${course.name}`);

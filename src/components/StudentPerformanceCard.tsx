@@ -106,7 +106,7 @@ export default function StudentPerformanceCard() {
                 <div>
                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
                     <TrendingUp size={14} />
-                    Overall Accuracy
+                    Exams + DPPs
                   </span>
                 </div>
               </div>

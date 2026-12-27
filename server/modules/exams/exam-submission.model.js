@@ -72,6 +72,21 @@ const examSubmissionSchema = new mongoose.Schema({
       default: 0
     }
   }],
+  // What each question was graded against at submit (grading-snapshot.js),
+  // so re-uploading or editing questions later never changes this result.
+  gradingSnapshot: [{
+    _id: false,
+    questionId: { type: mongoose.Schema.Types.ObjectId },
+    type: { type: String },
+    correctOptionIds: [{ type: mongoose.Schema.Types.ObjectId }],
+    correctOptionTexts: [{ type: String }],
+    correctAnswerText: { type: String },
+    marks: { type: Number },
+    negativeMarks: { type: Number },
+    attempted: { type: Boolean },
+    isCorrect: { type: Boolean },
+    marksObtained: { type: Number },
+  }],
   score: {
     type: Number,
     default: 0,

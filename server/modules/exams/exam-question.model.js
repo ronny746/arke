@@ -66,7 +66,11 @@ const examQuestionSchema = new mongoose.Schema({
   order: {
     type: Number,
     default: 0,
-  }
+  },
+  // Same fields as softDeletePlugin, declared here because replaced questions
+  // of an attempted exam must always be marked, never dropped (paper-as-taken.js).
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
 }, { timestamps: true });
 
 // Optional: compound index to quickly fetch all questions of an exam in order

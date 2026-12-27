@@ -17,6 +17,11 @@ export default function ExamBuilder() {
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('settings'); // settings | questions
 
+  // "Create Exam & Continue" lands here with ?tab=questions.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'questions') setActiveTab('questions');
+  }, []);
+
   // Settings State
   const [examData, setExamData] = useState({
     title: '',
@@ -170,6 +175,9 @@ export default function ExamBuilder() {
       if (!examData.title || !examData.settings.startTime || !examData.settings.endTime) {
         return toast.error("Title, Start Time and End Time are required");
       }
+      if (new Date(examData.settings.endTime) <= new Date(examData.settings.startTime)) {
+        return toast.error("End time must be after the start time.");
+      }
       setLoading(true);
       let res;
       const payload = {
@@ -187,7 +195,9 @@ export default function ExamBuilder() {
         toast.success("Exam updated successfully");
       } else {
         res = await adminAPI.createExam(payload);
-        toast.success("Exam created successfully");
+        toast.success("Exam created. Now add the questions.");
+        const newId = res.data?.data?._id;
+        if (newId) return router.push(`/teacher/exams/${newId}/edit?tab=questions`);
       }
       router.push('/teacher/exams');
     } catch (error) {

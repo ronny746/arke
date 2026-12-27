@@ -328,6 +328,14 @@ export default function LandingPage() {
                     >
                       Browse Courses
                     </a>
+                    {!user && (
+                      <Link
+                        href="/free-trial"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#0C8044] bg-white px-4 sm:px-6 py-2 sm:py-3.5 text-xs sm:text-base font-bold text-[#0C8044] hover:bg-emerald-50 transition-colors"
+                      >
+                        NEET Free Trial
+                      </Link>
+                    )}
                   </div>
                 </div>
 
@@ -565,8 +573,10 @@ export default function LandingPage() {
               </ul>
 
               <div className="mt-6 sm:mt-8 flex flex-wrap justify-center md:justify-start gap-2.5 sm:gap-4">
-                <button
-                  onClick={() => setIsLoginModalOpen(true)}
+                <a
+                  href="https://play.google.com/store/apps/details?id=com.arke.app"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-2.5 sm:gap-3 rounded-xl bg-navy px-4 py-2 sm:px-6 sm:py-3 text-white hover:bg-navy/90 transition-colors shadow-md"
                 >
                   <Smartphone className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
@@ -574,17 +584,7 @@ export default function LandingPage() {
                     <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-white/70">GET IT ON</span>
                     <span className="block text-xs sm:text-base font-bold">Google Play</span>
                   </div>
-                </button>
-                <button
-                  onClick={() => setIsLoginModalOpen(true)}
-                  className="flex items-center gap-2.5 sm:gap-3 rounded-xl bg-navy px-4 py-2 sm:px-6 sm:py-3 text-white hover:bg-navy/90 transition-colors shadow-md"
-                >
-                  <Smartphone className="h-5 w-5 sm:h-6 sm:w-6 text-primary" />
-                  <div className="text-left">
-                    <span className="block text-[9px] sm:text-[10px] uppercase tracking-wider text-white/70">Download on the</span>
-                    <span className="block text-xs sm:text-base font-bold">App Store</span>
-                  </div>
-                </button>
+                </a>
               </div>
             </div>
 

@@ -1,7 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+
+export const metadata: Metadata = {
+  title: 'Terms & Conditions | ARKE Scholars',
+  description: 'Terms for using the ARKE Scholars website, app, courses and test series.',
+  alternates: { canonical: '/terms-conditions' },
+};
 
 export default function TermsAndConditions() {
   return (

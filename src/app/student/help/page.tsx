@@ -37,8 +37,8 @@ const channels = [
   {
     icon: Globe,
     title: 'Official Website',
-    detail: 'arkescholar.com',
-    href: 'https://arkescholar.com/',
+    detail: 'arkescholars.com',
+    href: 'https://arkescholars.com',
     color: '#0033A0',
     bg: '#EEF2FF',
     external: true,

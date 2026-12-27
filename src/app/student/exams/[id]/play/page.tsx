@@ -120,7 +120,10 @@ export default function ExamPlayer() {
   useEffect(() => {
     const initializeExam = async () => {
       try {
-        const res = await studentAPI.startExam(id);
+        // Slow (2G/3G) or data-saver connection: ask for smaller figures.
+        const conn = typeof navigator !== 'undefined' ? (navigator as any).connection : null;
+        const lowData = Boolean(conn && (conn.saveData || ['slow-2g', '2g', '3g'].includes(conn.effectiveType)));
+        const res = await studentAPI.startExam(id, { lowData });
         const { submission: sub, questions, settings, security } = res.data.data;
         
         const sortedQuestions = (questions || []).sort((a, b) => (a.order || 0) - (b.order || 0));

@@ -305,9 +305,27 @@ exports.deleteResource = async (reqUser, resourceId) => {
   return resource;
 };
 
+// Taking a course off a file also locks it again for that course's batches;
+// otherwise their students keep seeing it. Call before courseIds is changed.
+const clearUnlocksOfRemovedCourses = async (instituteId, filter, newCourseIds) => {
+  const keep = new Set((newCourseIds || []).map(String));
+  const removed = (await Resource.distinct('courseIds', { ...filter, instituteId })).filter((id) => !keep.has(String(id)));
+  if (!removed.length) return;
+  const batchIds = await BatchModel.find({ instituteId, courseId: { $in: removed } }).distinct('_id');
+  if (batchIds.length) {
+    await Resource.updateMany({ ...filter, instituteId }, { $pull: { unlockedBatches: { $in: batchIds } } });
+  }
+};
+const insideFolder = (folder) => ({
+  folderPath: new RegExp('^' + `${folder.folderPath}${folder.title}/`.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&')),
+});
+
 exports.assignCourses = async (reqUser, resourceId, courseIds) => {
   const resource = await Resource.findOne({ _id: resourceId, instituteId: reqUser.instituteId });
   if (!resource) throw new Error('Resource not found');
+
+  await clearUnlocksOfRemovedCourses(reqUser.instituteId, { _id: resource._id }, courseIds);
+  if (resource.type === 'FOLDER') await clearUnlocksOfRemovedCourses(reqUser.instituteId, insideFolder(resource), courseIds);
 
   resource.courseIds = courseIds || [];
   resource.isBankMaterial = true;
@@ -382,6 +400,8 @@ exports.updateResource = async (reqUser, resourceId, payload) => {
   if (!resource) throw new Error('Resource not found');
   
   if (payload.courseIds !== undefined) {
+    await clearUnlocksOfRemovedCourses(reqUser.instituteId, { _id: resource._id }, payload.courseIds);
+    if (resource.type === 'FOLDER') await clearUnlocksOfRemovedCourses(reqUser.instituteId, insideFolder(resource), payload.courseIds);
     resource.courseIds = payload.courseIds;
     if (resource.type === 'FOLDER') {
       const folderFullPath = `${resource.folderPath}${resource.title}/`;

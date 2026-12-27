@@ -32,7 +32,9 @@ exports.createLead = async (req, res, next) => {
 // Get all leads for an institute (Admin view)
 exports.getAllLeads = async (req, res, next) => {
   try {
-    const leads = await Lead.find({ instituteId: req.user.instituteId })
+    const query = { instituteId: req.user.instituteId };
+    if (req.query.source) query.source = String(req.query.source);
+    const leads = await Lead.find(query)
       .populate('assignedTo', 'firstName lastName email role metadata')
       .populate('createdBy', 'firstName lastName')
       .populate('followUps.updatedBy', 'firstName lastName')

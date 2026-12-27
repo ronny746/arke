@@ -161,8 +161,18 @@ exports.getAllUsers = async (reqUser, query = {}) => {
         batch.teachers.forEach(tid => teacherIds.add(tid.toString()));
       }
     });
+    // ...and the teachers set on those batches' courses (faculty / subject teacher).
+    const courseIds = studentBatches.map(batch => batch.courseId).filter(Boolean);
+    if (courseIds.length) {
+      const CourseModel = require('../courses/courses.model');
+      const courses = await CourseModel.find({ _id: { $in: courseIds } }).select('faculties subjects.teacherId').lean();
+      courses.forEach(course => {
+        [...(course.faculties || []), ...(course.subjects || []).map(s => s.teacherId)]
+          .filter(Boolean).forEach(tid => teacherIds.add(tid.toString()));
+      });
+    }
     
-    // Only return teachers that are in the student's batches
+    // Only return teachers of the student's batches and courses
     filter._id = { $in: Array.from(teacherIds) };
   }
 

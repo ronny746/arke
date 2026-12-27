@@ -81,11 +81,11 @@ const courseSchema = new mongoose.Schema({
 
 courseSchema.index({ instituteId: 1, name: 1 }, { unique: true });
 
-courseSchema.pre('validate', function ensureCourseSlug(next) {
+// Mongoose 9 no longer passes `next` to middleware: a sync hook just returns.
+courseSchema.pre('validate', function ensureCourseSlug() {
   if (this.name && (!this.slug || this.isModified('name'))) {
     this.slug = slugifyCourseName(this.name);
   }
-  next();
 });
 
 module.exports = mongoose.models.Course || mongoose.model('Course', courseSchema);

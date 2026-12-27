@@ -1,5 +1,6 @@
 const SystemConfigService = require('./system-config.service');
 const { successResponse } = require('../../common/responses');
+const { resolveConfig } = require('../exams/jee-percentile');
 
 exports.updateConfig = async (req, res, next) => {
   try {
@@ -12,7 +13,11 @@ exports.updateConfig = async (req, res, next) => {
 
 exports.getConfig = async (req, res, next) => {
   try {
-    const data = await SystemConfigService.getConfig(req.user);
+    const config = await SystemConfigService.getConfig(req.user);
+    const data = config?.toObject ? config.toObject() : { ...config };
+    // The table and level numbers actually in use (built-in defaults while
+    // nothing is saved), so System Settings can show and edit them.
+    data.jeePercentileEffective = resolveConfig(data.jeePercentileConfig);
     return successResponse(res, 'System configuration retrieved successfully', data);
   } catch (error) {
     next(error);

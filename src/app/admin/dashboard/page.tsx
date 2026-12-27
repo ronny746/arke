@@ -44,7 +44,7 @@ export default function AdminDashboard() {
     { label: 'Total Students', value: dashboardData?.overview?.totalStudents?.toString() || '0', change: 'Total Registered', icon: Users, color: '#0033a0', bg: '#eef2ff', to: '/admin/students' },
     { label: 'Active Teachers', value: dashboardData?.overview?.totalTeachers?.toString() || '0', change: 'Total Registered', icon: GraduationCap, color: '#059669', bg: '#ecfdf5', to: '/admin/teachers' },
     { label: 'Live Classes Today', value: dashboardData?.overview?.activeClassesToday?.toString() || '0', change: 'Ongoing', icon: Video, color: '#7b3fa0', bg: '#f5f3ff', to: '/admin/live-classes' },
-    { label: 'Exams Conducted', value: dashboardData?.overview?.totalExams?.toString() || '0', change: 'Total Created', icon: FileCheck, color: '#e8470a', bg: '#fff7ed', to: '/admin/exams' },
+    { label: 'Exams Conducted', value: dashboardData?.overview?.conductedExams?.toString() || '0', change: `${dashboardData?.overview?.totalExams ?? 0} Created`, icon: FileCheck, color: '#e8470a', bg: '#fff7ed', to: '/admin/exams' },
   ];
 
   const hour = new Date().getHours();
@@ -179,7 +179,7 @@ export default function AdminDashboard() {
         <div className="flex items-center justify-between mb-5">
           <div>
             <h2 className="font-bold text-gray-800 text-sm">Batch Performance Overview</h2>
-            <p className="text-xs text-gray-400 mt-0.5">Average scores across active batches this month</p>
+            <p className="text-xs text-gray-400 mt-0.5">Average marks in online exams, per batch</p>
           </div>
           <button 
             onClick={() => router.push('/admin/courses')}
@@ -212,7 +212,7 @@ export default function AdminDashboard() {
                     style={{ background: b.color }}
                   />
                 </div>
-                <span className="text-xs font-bold text-gray-600 w-8 text-right">{b.avg}%</span>
+                <span className="text-xs font-bold text-gray-600 w-8 text-right">{b.hasResults ? `${b.avg}%` : '—'}</span>
               </div>
             ))
           )}

@@ -68,6 +68,8 @@ export const adminAPI = {
   updateForm: (id, data) => axiosInstance.put(`/forms/${id}`, data),
   getFormSubmissions: (formId) => axiosInstance.get(`/form-submissions/form/${formId}`),
   updateSubmissionStatus: (id, data) => axiosInstance.put(`/form-submissions/${id}/status`, data),
+  getFreeTrialLeads: () => axiosInstance.get('/leads', { params: { source: 'Free Trial' } }),
+  updateLeadStatus: (id, data) => axiosInstance.patch(`/leads/${id}/status`, data),
   getLoggedInWithoutCourseLeads: () => axiosInstance.get('/leads/logged-in-without-course'),
 
   // Question Banks
@@ -107,8 +109,13 @@ export const adminAPI = {
   getExamById: (id) => axiosInstance.get(`/exams/${id}`),
   createExam: (data) => axiosInstance.post('/exams', data),
   updateExam: (id, data) => axiosInstance.put(`/exams/${id}`, data),
+  getQuestionCheck: (id) => axiosInstance.get(`/exams/${id}/question-check`),
   recalculateJeePercentile: (id) => axiosInstance.post(`/exams/${id}/recalculate-jee-percentile`),
+  recalculateAllJeePercentiles: () => axiosInstance.post('/exams/jee-percentile/recalculate-all'),
   addExamQuestions: (id, data) => axiosInstance.post(`/exams/${id}/questions`, data),
+  updateExamQuestion: (id, questionId, data) => axiosInstance.put(`/exams/${id}/questions/${questionId}`, data),
+  archiveExam: (id, archived = true) => axiosInstance.patch(`/exams/${id}/archive`, { archived }),
+  deleteExam: (id) => axiosInstance.delete(`/exams/${id}`),
   getLiveMonitoringData: (id) => axiosInstance.get(`/exams/${id}/live-monitor`),
 
   // Resources

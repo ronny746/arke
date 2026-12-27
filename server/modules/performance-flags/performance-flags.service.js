@@ -129,7 +129,9 @@ exports.syncFlagsFromSubmissions = async (studentId) => {
     if (!submissions.length) return;
 
     const examIds = submissions.map(s => s.exam).filter(Boolean);
-    const questions = await ExamQuestion.find({ exam: { $in: examIds } })
+    // Replaced questions too: old answers point at them.
+    const { WITH_REPLACED } = require('../exams/paper-as-taken');
+    const questions = await ExamQuestion.find({ exam: { $in: examIds }, ...WITH_REPLACED })
       .populate('subject', 'name')
       .populate('topic', 'name')
       .lean();

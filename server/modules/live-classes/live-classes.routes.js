@@ -24,6 +24,12 @@ router.get(
   LiveClassesController.getActiveClasses
 );
 
+router.get(
+  '/recordings',
+  checkAccess('liveClasses'),
+  LiveClassesController.getRecordings
+);
+
 router.put(
   '/:id/end',
   rbacMiddleware.requireRole([ROLES.TEACHER, ROLES.ADMIN_ACADOPS, ROLES.SUPER_ADMIN]),
