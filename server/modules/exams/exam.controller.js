@@ -10,6 +10,7 @@ const { computeExpectedPercentile, resolveLevel, resolveConfig, isNeetPaper } = 
 const { weakestChapters, resultSummary, missingChapterIds } = require('./result-summary');
 const { secondsLeftFor } = require('./attempt-time');
 const { checkQuestions } = require('./question-check');
+const { checkQuestionsWithImages } = require('./question-images');
 const { lowDataQuestion, wantsLowData, requestOrigin } = require('../media-img/low-data');
 
 // questionImageUrl (set by the ARKE paper import) was never shown by the app
@@ -352,9 +353,19 @@ const getQuestionAverageTimes = async (examId) => {
   return new Map(rows.map(row => [String(row._id), Math.round(row.averageTimeSeconds)]));
 };
 
+// The exam window must close after it opens. Returns a message, or null.
+const examTimesError = (settings) => {
+  const start = new Date(settings?.startTime ?? NaN).getTime();
+  const end = new Date(settings?.endTime ?? NaN).getTime();
+  return end <= start ? 'End time must be after the start time.' : null;
+};
+exports._examTimesError = examTimesError;
+
 exports.createExam = async (req, res) => {
   try {
     const { title, description, examType, assignedBatches, settings, security, accessMode, accessPrice, jeeLevel } = req.body;
+    const timesError = examTimesError(settings);
+    if (timesError) return res.status(400).json({ success: false, message: timesError });
     
     const exam = new Exam({
       title,
@@ -386,6 +397,8 @@ exports.createExam = async (req, res) => {
 exports.updateExam = async (req, res) => {
   try {
     const { title, description, examType, assignedBatches, settings, security, status, accessMode, accessPrice, jeeLevel } = req.body;
+    const timesError = examTimesError(settings);
+    if (timesError) return res.status(400).json({ success: false, message: timesError });
     const update = { title, description, examType, assignedBatches, settings, security, status };
     // Only touch access fields that were sent: saving just the dates must not
     // turn a FREE test back into a PAID one.
@@ -502,7 +515,7 @@ exports.parseWordFile = async (req, res) => {
       success: true,
       message: 'File parsed successfully',
       data: questions,
-      questionCheck: checkQuestions(questions),
+      questionCheck: await checkQuestionsWithImages(questions),
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error parsing word file: ' + error.message });
@@ -665,7 +678,7 @@ exports.addQuestions = async (req, res) => {
       success: true,
       message: 'Questions updated successfully',
       // Upload summary for the admin: counts and any broken questions.
-      questionCheck: checkQuestions(docs),
+      questionCheck: await checkQuestionsWithImages(docs),
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -1510,9 +1523,9 @@ exports.getQuestionCheck = async (req, res) => {
     const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('_id title');
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
     const questions = await ExamQuestion.find({ exam: exam._id })
-      .select('type questionText questionImageUrl options correctAnswerText marks order')
+      .select('type questionText questionImageUrl options explanation correctAnswerText marks order')
       .sort({ order: 1 }).lean();
-    res.status(200).json({ success: true, data: { examId: exam._id, title: exam.title, ...checkQuestions(questions) } });
+    res.status(200).json({ success: true, data: { examId: exam._id, title: exam.title, ...await checkQuestionsWithImages(questions) } });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }

@@ -383,10 +383,10 @@ export default function AdminAttendancePage() {
         <Card className="p-4 text-center">
           <p className="text-2xl font-black text-emerald-600">
             {(() => {
-              const totalRate = Array.from(batchStatsMap.values()).reduce((acc, curr) => acc + curr.averageRate, 0);
-              const count = batchStatsMap.size || 1;
-              return Math.round(totalRate / count);
-            })()}%
+              // Batches with no attendance marked yet are left out of the average.
+              const rates = Array.from(batchStatsMap.values()).filter(s => s.totalEntries > 0).map(s => s.averageRate);
+              return rates.length ? `${Math.round(rates.reduce((a, b) => a + b, 0) / rates.length)}%` : '—';
+            })()}
           </p>
           <p className="text-xs font-bold text-surface-500 mt-1 flex items-center justify-center gap-1.5">
             <BarChart3 size={13} /> Avg Batch Attendance
@@ -548,7 +548,7 @@ export default function AdminAttendancePage() {
                             <div className="flex items-center justify-between text-xs mb-1.5">
                               <span className="font-bold text-surface-500">Attendance Rate</span>
                               <span className={`font-black ${stats.averageRate >= 75 ? 'text-emerald-600' : 'text-amber-600'}`}>
-                                {stats.averageRate}%
+                                {stats.totalEntries > 0 ? `${stats.averageRate}%` : 'No classes yet'}
                               </span>
                             </div>
                             <div className="w-full bg-surface-200 dark:bg-surface-700 h-2 rounded-full overflow-hidden">

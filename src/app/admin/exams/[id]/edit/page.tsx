@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { isNeetPaper } from '@/utils/neet-paper';
 import { useRouter, useParams } from 'next/navigation';
 
 import { Save, ArrowLeft, Upload, Search, Settings, FileText, CheckCircle, Folder, FolderOpen, ChevronRight, PlusCircle, Check, FileUp, Loader2 } from 'lucide-react';
@@ -40,6 +41,11 @@ export default function ExamBuilder() {
   const [checkingQuestions, setCheckingQuestions] = useState(false);
   const [recalculating, setRecalculating] = useState(false);
   const [activeTab, setActiveTab] = useState('settings'); // settings | questions
+
+  // "Create Exam & Continue" lands here with ?tab=questions.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'questions') setActiveTab('questions');
+  }, []);
 
   // Settings State
   const [examData, setExamData] = useState({
@@ -394,10 +400,20 @@ export default function ExamBuilder() {
     }
   };
 
+  const isNeetExam = isNeetPaper(
+    examData.title,
+    availableClasses
+      .filter((b: any) => examData.assignedClasses.includes(b._id))
+      .map((b: any) => b.courseId?.targetExam || ''),
+  );
+
   const handleSaveSettings = async () => {
     try {
       if (!examData.title || !examData.settings.startTime || !examData.settings.endTime) {
         return toast.error("Title, Start Time and End Time are required");
+      }
+      if (new Date(examData.settings.endTime) <= new Date(examData.settings.startTime)) {
+        return toast.error("End time must be after the start time.");
       }
       setLoading(true);
       let res;
@@ -416,7 +432,9 @@ export default function ExamBuilder() {
         toast.success("Exam updated successfully");
       } else {
         res = await adminAPI.createExam(payload);
-        toast.success("Exam created successfully");
+        toast.success("Exam created. Now add the questions.");
+        const newId = res.data?.data?._id;
+        if (newId) return router.push(`/admin/exams/${newId}/edit?tab=questions`);
       }
       router.push('/admin/exams');
     } catch (error) {
@@ -848,6 +866,9 @@ export default function ExamBuilder() {
             {examData.accessMode === 'PAID' && <Input label="Standalone test price (optional)" type="number" min="0" value={examData.accessPrice} onChange={(e) => setExamData({ ...examData, accessPrice: Number(e.target.value) || 0 })} />}
           </div>
 
+          {isNeetExam ? (
+            <p className="text-sm text-gray-500">This is a NEET test, so students do not see an Expected JEE Main percentile.</p>
+          ) : (
           <div className="space-y-2">
             <h3 className="text-lg font-semibold border-b pb-2">Level vs JEE Main</h3>
             <p className="text-sm text-gray-500">Used for the student&apos;s Expected JEE Main percentile. Check: would a student who scores 50% here also score about 50% in a real JEE Main shift? If yes, choose 3.</p>
@@ -872,6 +893,7 @@ export default function ExamBuilder() {
               </div>
             )}
           </div>
+          )}
 
           <div className="space-y-4">
             <h3 className="text-lg font-semibold border-b pb-2">Security & Proctoring</h3>

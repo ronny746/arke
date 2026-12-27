@@ -238,6 +238,9 @@ exports.getStudentPerformance = async (studentId) => {
   };
 
   const dppSubjectWisePerformance = processStatsObject(dppSubjectStats);
+  const dppAttempted = dppSubjectWisePerformance.reduce((n, s) => n + (s.attempted || 0), 0);
+  const dppCorrect = dppSubjectWisePerformance.reduce((n, s) => n + (s.correct || 0), 0);
+  dppOverall.accuracy = dppAttempted > 0 ? Number(((dppCorrect / dppAttempted) * 100).toFixed(1)) : 0;
 
   // Fetch Practice Papers count (sessionType: 'PRACTICE')
   const practicePaperCount = await PracticeSession.countDocuments({
@@ -252,16 +255,14 @@ exports.getStudentPerformance = async (studentId) => {
   // Keep every subject name emitted by the student's actual activity. Do not
   // collapse data into a fixed exam-specific set of subjects.
   const subjectAccuracyStats = new Map();
-  let grandTotalAttempted = 0;
-  let grandTotalCorrect = 0;
+  // Exams count with the totals saved at submit, as everywhere else.
+  const grandTotalAttempted = examAttempted + dppAttempted;
+  const grandTotalCorrect = examCorrect + dppCorrect;
 
   const processSubjectNode = (s) => {
     const subjectName = canonicalSubjectName(s.subject);
     const attempted = s.attempted || 0;
     const correct = s.correct || 0;
-
-    grandTotalAttempted += attempted;
-    grandTotalCorrect += correct;
 
     if (!subjectName) return;
     const existing = subjectAccuracyStats.get(subjectName) || { attempted: 0, correct: 0 };

@@ -229,7 +229,7 @@ export default function StudentDPPPage() {
           }`}
         >
           <Clock size={17} />
-          <span>DPP Results & History ({allDpps.length})</span>
+          <span>DPP History ({stats.totalCompleted} completed{allDpps.length > stats.totalCompleted ? `, ${allDpps.length - stats.totalCompleted} not finished` : ''})</span>
         </button>
       </div>
 

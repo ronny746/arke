@@ -274,7 +274,7 @@ export default function StudentPerformanceDashboard({ studentId, onExamClick, on
   const statCards = [
     { label: 'Exams Taken', value: overall.totalExamsTaken, icon: FileText, color: 'text-blue-500', bg: 'bg-blue-100 dark:bg-blue-900/30' },
     { label: 'Avg Score', value: `${overall.averageScore}`, icon: Target, color: 'text-green-500', bg: 'bg-green-100 dark:bg-green-900/30' },
-    { label: 'Overall Acc.', value: `${overall.overallPercentage}%`, icon: Award, color: 'text-purple-500', bg: 'bg-purple-100 dark:bg-purple-900/30' },
+    { label: 'Exam Accuracy', value: `${overall.accuracy ?? 0}%`, icon: Award, color: 'text-purple-500', bg: 'bg-purple-100 dark:bg-purple-900/30' },
   ];
 
   const renderExamsTab = () => (
@@ -486,8 +486,8 @@ export default function StudentPerformanceDashboard({ studentId, onExamClick, on
                 <Award size={28} />
               </div>
               <div>
-                <p className="text-surface-500 font-medium text-sm uppercase tracking-wider mb-1">Overall Acc.</p>
-                <h4 className="text-3xl font-bold text-surface-900 dark:text-white">{dppOverall.overallPercentage}%</h4>
+                <p className="text-surface-500 font-medium text-sm uppercase tracking-wider mb-1">DPP Accuracy</p>
+                <h4 className="text-3xl font-bold text-surface-900 dark:text-white">{dppOverall.accuracy ?? 0}%</h4>
               </div>
             </motion.div>
           </div>

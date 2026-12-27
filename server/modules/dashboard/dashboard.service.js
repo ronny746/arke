@@ -4,6 +4,44 @@ const InstituteModel = require('../institutes/institutes.model');
 const CourseModel = require('../courses/courses.model');
 const { ROLES } = require('../../config/constants');
 
+// Average marks % per batch: submitted online exams given to the batch, by the
+// students in it. A batch without any result is left out of the map.
+const batchAverages = async (instituteId, batches) => {
+  const ExamModel = require('../exams/exam.model');
+  const ExamQuestion = require('../exams/exam-question.model');
+  const ExamSubmission = require('../exams/exam-submission.model');
+  const exams = await ExamModel.find({ institute: instituteId, 'assignedBatches.0': { $exists: true } })
+    .select('assignedBatches totalMarks').lean();
+  const examsById = new Map(exams.map((e) => [String(e._id), e]));
+  const submissions = await ExamSubmission.find({
+    exam: { $in: exams.map((e) => e._id) }, status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
+  }).select('exam student score').lean();
+
+  // Some older exams have no total saved: add up their questions.
+  const missing = [...new Set(submissions.map((s) => String(s.exam)))]
+    .map((id) => examsById.get(id)).filter((e) => !(e.totalMarks > 0)).map((e) => e._id);
+  if (missing.length) {
+    const sums = await ExamQuestion.aggregate([
+      { $match: { exam: { $in: missing } } },
+      { $group: { _id: '$exam', marks: { $sum: { $ifNull: ['$marks', 4] } } } },
+    ]);
+    sums.forEach((row) => { examsById.get(String(row._id)).totalMarks = row.marks; });
+  }
+
+  const averages = new Map();
+  batches.forEach((batch) => {
+    const students = new Set((batch.students || []).map(String));
+    const percents = submissions.filter((s) => {
+      const exam = examsById.get(String(s.exam));
+      return exam.totalMarks > 0 && students.has(String(s.student))
+        && exam.assignedBatches.some((id) => String(id) === String(batch._id));
+    }).map((s) => ((s.score || 0) / examsById.get(String(s.exam)).totalMarks) * 100);
+    // Negative marking can pull an average below 0; the bar starts at 0.
+    if (percents.length) averages.set(String(batch._id), Math.max(0, Math.round(percents.reduce((a, b) => a + b, 0) / percents.length)));
+  });
+  return averages;
+};
+
 exports.getDashboardData = async (reqUser) => {
   const role = reqUser.role;
   const instituteId = reqUser.instituteId;
@@ -33,9 +71,13 @@ exports.getDashboardData = async (reqUser) => {
     const totalStudents = await UserModel.countDocuments({ instituteId, role: ROLES.STUDENT });
     const totalTeachers = await UserModel.countDocuments({ instituteId, role: ROLES.TEACHER });
     
-    // Total exams
-    const TestExamModel = require('../tests-exams/tests-exams.model');
-    const totalExams = await TestExamModel.countDocuments({ instituteId });
+    // Online exams (the older tests-exams collection is no longer used)
+    const ExamModel = require('../exams/exam.model');
+    const liveExams = { institute: instituteId, status: { $ne: 'ARCHIVED' } };
+    const totalExams = await ExamModel.countDocuments(liveExams);
+    const conductedExams = await ExamModel.countDocuments({
+      ...liveExams, status: { $in: ['PUBLISHED', 'COMPLETED'] }, 'settings.startTime': { $lte: new Date() },
+    });
     
     // Live Classes Today
     const ClassScheduleModel = require('../classes-schedule/classes-schedule.model');
@@ -57,7 +99,7 @@ exports.getDashboardData = async (reqUser) => {
       });
     });
     
-    const recentExams = await TestExamModel.find({ instituteId })
+    const recentExams = await ExamModel.find(liveExams)
       .sort({ createdAt: -1 })
       .limit(3);
       
@@ -92,45 +134,20 @@ exports.getDashboardData = async (reqUser) => {
     // Batch Performance (Real batches & student counts)
     const BatchModel = require('../batches/batches.model');
     const allBatches = await BatchModel.find({ instituteId }).sort({ updatedAt: -1 });
-    const ResultModel = require('../results/results.model');
-    const ExamModel = require('../tests-exams/tests-exams.model');
+    const averages = await batchAverages(instituteId, allBatches);
     
     const colors = ['#0033a0', '#7b3fa0', '#059669', '#e8470a'];
     
-    const batchPerformance = await Promise.all(allBatches.map(async (b, idx) => {
-      let avg = 0;
-      
-      const exams = await ExamModel.find({ batchId: b._id, instituteId });
-      if (exams.length > 0) {
-        let totalScorePercentage = 0;
-        let totalResultsCount = 0;
-
-        for (const exam of exams) {
-          if (exam.totalMarks > 0) {
-            const results = await ResultModel.find({ examId: exam._id });
-            for (const res of results) {
-              const percentage = (res.marksObtained / exam.totalMarks) * 100;
-              totalScorePercentage += percentage;
-              totalResultsCount++;
-            }
-          }
-        }
-        
-        if (totalResultsCount > 0) {
-          avg = Math.round(totalScorePercentage / totalResultsCount);
-        }
-      }
-
-      return {
-        batch: `${b.name} ${b.section ? '- ' + b.section : ''}`,
-        students: b.students ? b.students.length : 0,
-        avg, 
-        color: colors[idx % colors.length]
-      };
+    const batchPerformance = allBatches.map((b, idx) => ({
+      batch: `${b.name} ${b.section ? '- ' + b.section : ''}`,
+      students: b.students ? b.students.length : 0,
+      avg: averages.get(String(b._id)) ?? 0,
+      hasResults: averages.has(String(b._id)),
+      color: colors[idx % colors.length]
     }));
 
     return {
-      overview: { totalStudents, totalTeachers, activeClassesToday, totalExams },
+      overview: { totalStudents, totalTeachers, activeClassesToday, totalExams, conductedExams },
       recentActivity: recentActivity.slice(0, 5), // Only take top 5
       batchPerformance,
       pendingTasks: []
@@ -143,7 +160,7 @@ exports.getDashboardData = async (reqUser) => {
     const BatchModel = require('../batches/batches.model');
     const ClassScheduleModel = require('../classes-schedule/classes-schedule.model');
     const ResourceModel = require('../resources/resources.model');
-    const TestExamModel = require('../tests-exams/tests-exams.model');
+    const ExamModel = require('../exams/exam.model');
     const teacherCourseIds = (await CourseModel.find({
       instituteId,
       $or: [{ faculties: reqUser.userId }, { 'subjects.teacherId': reqUser.userId }]
@@ -172,7 +189,11 @@ exports.getDashboardData = async (reqUser) => {
 
     const totalClasses = await ClassScheduleModel.countDocuments({ instituteId, teacherId: reqUser.userId });
     const materialsUploaded = await ResourceModel.countDocuments({ instituteId, uploadedBy: reqUser.userId });
-    const totalExams = await TestExamModel.countDocuments({ instituteId, createdBy: reqUser.userId });
+    const totalExams = await ExamModel.countDocuments({
+      institute: instituteId,
+      status: { $ne: 'ARCHIVED' },
+      $or: [{ createdBy: reqUser.userId }, { assignedBatches: { $in: assignedBatches.map((batch) => batch._id) } }],
+    });
     const todaySchedules = await ClassScheduleModel.find({
       instituteId,
       teacherId: reqUser.userId,

@@ -54,6 +54,14 @@ const problemsOf = (q) => {
   return problems;
 };
 
+const issueFor = (q, number, problems) => ({
+  number,
+  questionId: q?._id ? String(q._id) : null,
+  type: String(q?.type || 'MCQ').toUpperCase(),
+  problems,
+  snippet: snippetOf(q),
+});
+
 /**
  * @param {Array} questions  exam questions in paper order
  * @returns {{ total, totalMarks, byType, issueCount, issues: Array<{ number, questionId, type, problems, snippet }>, ok }}
@@ -71,17 +79,11 @@ const checkQuestions = (questions) => {
     if (Number.isFinite(marks)) totalMarks += marks;
     const problems = problemsOf(q);
     if (problems.length) {
-      issues.push({
-        number: i + 1,
-        questionId: q?._id ? String(q._id) : null,
-        type,
-        problems,
-        snippet: snippetOf(q),
-      });
+      issues.push(issueFor(q, i + 1, problems));
     }
   });
 
   return { total: list.length, totalMarks, byType, issueCount: issues.length, issues, ok: issues.length === 0 };
 };
 
-module.exports = { checkQuestions };
+module.exports = { checkQuestions, issueFor };
