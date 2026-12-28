@@ -1,5 +1,6 @@
 // Push reminders for part tests and full mocks: the evening before (19:00 IST)
 // and the morning of the test (07:00 IST, or 1 hour before an earlier start).
+// Admins get a notice 48 hours before any exam that is not ready.
 // Runs inside the server every few minutes; each reminder is claimed in the
 // database first, so it is sent once even if two servers run it.
 const { testKind } = require('./test-kind');
@@ -60,6 +61,7 @@ const reminderText = (exam, when) => {
 };
 
 // Claim the reminder in the database; true only for the one caller that wins.
+const FIELDS = { EVENING: 'eveningSentAt', MORNING: 'morningSentAt', ADMIN: 'adminWarnedAt' };
 const claim = async (Exam, exam, when, now) => {
   const start = new Date(exam.settings.startTime);
   // A moved test starts its reminders afresh.
@@ -67,7 +69,7 @@ const claim = async (Exam, exam, when, now) => {
     { _id: exam._id, 'reminders.startTime': { $ne: start } },
     { $set: { reminders: { startTime: start } } },
   );
-  const field = when === 'EVENING' ? 'reminders.eveningSentAt' : 'reminders.morningSentAt';
+  const field = `reminders.${FIELDS[when]}`;
   const res = await Exam.updateOne(
     { _id: exam._id, 'reminders.startTime': start, [field]: { $exists: false } },
     { $set: { [field]: new Date(now) } },
@@ -109,13 +111,73 @@ const runOnce = async ({ io, now = Date.now() } = {}) => {
   return sent;
 };
 
+const formatIstDate = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+
+const adminWarningText = (warnings) => ({
+  title: warnings.length === 1 ? `Exam not ready: ${warnings[0].exam.title}` : `${warnings.length} exams opening soon are not ready`,
+  message: warnings.map(({ exam, problems }) => {
+    const start = new Date(exam.settings.startTime).getTime();
+    return `${exam.title} (opens ${formatIstDate(start)}, ${formatIstTime(start)}): ${problems.join('; ')}.`;
+  }).join(' '),
+});
+
+// Tell the admins once about each exam that opens within 48 hours and has no
+// questions, broken questions or no batch.
+const warnAdmins = async ({ io, now = Date.now() } = {}) => {
+  const Exam = require('./exam.model');
+  const User = require('../users/users.model');
+  const { ROLES } = require('../../config/constants');
+  const NotificationService = require('../notifications/notifications.service');
+  const { WARN_BEFORE_MS, findExamWarnings } = require('./exam-readiness');
+
+  const found = await findExamWarnings({
+    now,
+    openPictures: true,
+    filter: {
+      'settings.startTime': { $gt: new Date(now), $lte: new Date(now + WARN_BEFORE_MS) },
+      // Just created: the admin is most likely still adding the questions.
+      createdAt: { $lt: new Date(now - HOUR) },
+    },
+  });
+  const byInstitute = new Map();
+  for (const warning of found) {
+    const { exam } = warning;
+    const sameStart = new Date(exam.reminders?.startTime || 0).getTime() === new Date(exam.settings.startTime).getTime();
+    if (sameStart && exam.reminders?.adminWarnedAt) continue;
+    if (!(await claim(Exam, exam, 'ADMIN', now))) continue;
+    const key = String(exam.institute);
+    byInstitute.set(key, [...(byInstitute.get(key) || []), warning]);
+  }
+  for (const [instituteId, warnings] of byInstitute) {
+    const admins = await User.find({ instituteId, role: ROLES.ADMIN, isActive: { $ne: false } }).select('_id').lean();
+    if (!admins.length) continue;
+    await NotificationService.createForUsers({
+      instituteId,
+      userIds: admins.map((a) => a._id),
+      ...adminWarningText(warnings),
+      type: 'ALERT',
+      metadata: { type: 'EXAM_NOT_READY', examIds: warnings.map((w) => String(w.exam._id)) },
+      io,
+    });
+    console.info(`[reminders] told ${admins.length} admin(s) about ${warnings.length} exam(s) that are not ready`);
+  }
+  return found.length;
+};
+
 let timer = null;
 const start = ({ io } = {}) => {
   if (timer || String(process.env.EXAM_REMINDERS || '').toLowerCase() === 'off') return;
-  const tick = () => runOnce({ io }).catch((e) => console.error('[reminders] failed:', e.message));
+  let adminsAt = 0;
+  const tick = async () => {
+    await runOnce({ io }).catch((e) => console.error('[reminders] failed:', e.message));
+    // Opens every picture of the coming exams, so once an hour is enough.
+    if (Date.now() - adminsAt < HOUR) return;
+    adminsAt = Date.now();
+    await warnAdmins({ io }).catch((e) => console.error('[reminders] admin warning failed:', e.message));
+  };
   timer = setInterval(tick, CHECK_EVERY_MS);
   timer.unref?.();
   setTimeout(tick, 30 * 1000).unref?.();
 };
 
-module.exports = { reminderSchedule, dueReminder, reminderText, runOnce, start, isReminderKind };
+module.exports = { reminderSchedule, dueReminder, reminderText, adminWarningText, runOnce, warnAdmins, start, isReminderKind };

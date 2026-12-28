@@ -480,6 +480,22 @@ exports.getExams = async (req, res) => {
   }
 };
 
+// Published exams students would find empty, broken or not at all.
+exports.getExamWarnings = async (req, res) => {
+  try {
+    const { findExamWarnings } = require('./exam-readiness');
+    const warnings = await findExamWarnings({ filter: { institute: req.user.instituteId } });
+    res.status(200).json({
+      success: true,
+      data: warnings.map(({ exam, when, problems }) => ({
+        _id: exam._id, title: exam.title, startTime: exam.settings?.startTime, when, problems,
+      })),
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 exports.getExamDetails = async (req, res) => {
   try {
     const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId })

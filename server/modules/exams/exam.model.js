@@ -63,6 +63,7 @@ const examSchema = new mongoose.Schema({
     startTime: Date,
     eveningSentAt: Date,
     morningSentAt: Date,
+    adminWarnedAt: Date,
   },
   settings: {
     startTime: {

@@ -47,6 +47,13 @@ router.delete(
   ExamController.deleteExam
 );
 
+// Published exams with no questions, broken questions or no batch
+router.get(
+  '/warnings',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.getExamWarnings
+);
+
 // Upload summary: question counts and broken questions (4 options / 1 answer, whole-number integers)
 router.get(
   '/:id/question-check',
