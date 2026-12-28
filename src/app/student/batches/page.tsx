@@ -1,5 +1,6 @@
 "use client";
 
+import { courseIncludes } from '@/utils/course-includes';
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -526,12 +527,7 @@ export default function MyBatchesPage() {
                       <div className="space-y-2">
                         <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400">Curriculum Inclusions</p>
                         <ul className="space-y-1.5">
-                          {(course.features || [
-                            "Interactive Live Classes & Archives",
-                            "Daily DPPs with Video Solutions",
-                            "All India Test Series (AITS) CBT",
-                            "24/7 Doubt Engine Support"
-                          ]).slice(0, 3).map((f: string, fi: number) => (
+                          {(course.features?.length ? course.features : courseIncludes(course.access).map((i) => i.title)).slice(0, 3).map((f: string, fi: number) => (
                             <li key={fi} className="flex items-start gap-2 text-xs text-gray-700">
                               <CheckCircle2 size={14} className="text-[#059669] shrink-0 mt-0.5" />
                               <span className="leading-tight font-medium line-clamp-1">{f}</span>

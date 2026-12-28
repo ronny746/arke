@@ -35,6 +35,11 @@ export default function ExamsAndResults() {
     fetchExams();
   }, []);
 
+  const listed = data.filter((e: any) => !['ARCHIVED', 'DRAFT'].includes(e.status));
+  const upcomingCount = listed.filter((e: any) => e.scheduleStatus === 'Upcoming').length;
+  // Students see results of a finished test unless the exam hides them.
+  const resultsCount = listed.filter((e: any) => e.scheduleStatus === 'Ended' && e.settings?.showResultsAfterSubmit !== false).length;
+
   const columns = [
     { header: 'Exam Name', accessorKey: 'title' },
     { header: 'Schedule Status', accessorKey: 'scheduleStatus' },
@@ -88,8 +93,8 @@ export default function ExamsAndResults() {
       />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <StatCard title="Upcoming Exams" value="0" icon={FileCheck} color="primary" />
-        <StatCard title="Results Published" value="0" icon={FileText} color="success" />
+        <StatCard title="Upcoming Exams" value={String(upcomingCount)} icon={FileCheck} color="primary" />
+        <StatCard title="Results Published" value={String(resultsCount)} icon={FileText} color="success" />
       </div>
 
       <Card className="p-5">

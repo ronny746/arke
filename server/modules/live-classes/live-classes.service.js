@@ -15,6 +15,13 @@ const liveClassSchedulePopulate = {
   ],
 };
 
+// Marks classes that finished long ago but were never ended as COMPLETED.
+const closeStaleClasses = async (query) => {
+  const ongoing = await LiveClass.find({ ...query, status: 'ONGOING' }).populate('classScheduleId', 'startTime endTime');
+  const staleIds = ongoing.filter((lc) => isStaleLiveClass(lc)).map((lc) => lc._id);
+  if (staleIds.length) await LiveClass.updateMany({ _id: { $in: staleIds }, status: 'ONGOING' }, { $set: { status: 'COMPLETED' } });
+};
+
 const deriveRoomCode = (liveClass) => {
   if (!liveClass) return null;
 
@@ -143,6 +150,9 @@ exports.startLiveClass = async (reqOrUser, payload) => {
     throw new Error('Meeting link is required');
   }
 
+  // A class nobody ended must not block new ones: close it first.
+  await closeStaleClasses({ instituteId: reqUser.instituteId });
+
   // Prevent starting if another class is already ongoing for this academic class
   const existingSchedulesForClass = await ClassSchedule.find({ batchId: schedule.batchId }).select('_id');
   const existingOngoingClass = await LiveClass.findOne({
@@ -209,6 +219,7 @@ exports.getActiveClasses = async (reqUser, filters) => {
       .populate(liveClassSchedulePopulate)
       .populate('teacherId', 'firstName lastName')
       .sort({ createdAt: -1 });
+    liveClasses = liveClasses.filter((lc) => !isStaleLiveClass(lc));
     liveClasses = liveClasses.map(serializeLiveClass);
     if (filters.roomCode) {
       const targetRoomCode = filters.roomCode.toUpperCase();
@@ -284,6 +295,7 @@ exports.getActiveClasses = async (reqUser, filters) => {
       .populate(liveClassSchedulePopulate)
       .populate('teacherId', 'firstName lastName')
       .sort({ createdAt: -1 });
+    liveClasses = liveClasses.filter((lc) => !isStaleLiveClass(lc));
     liveClasses = liveClasses.map(serializeLiveClass);
     if (filters.roomCode) {
       const targetRoomCode = filters.roomCode.toUpperCase();

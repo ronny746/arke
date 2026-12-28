@@ -1108,9 +1108,17 @@ const mergeViolations = (current, incoming) => {
 };
 exports._mergeViolations = mergeViolations;
 
+// Free tests are open to anyone who wants to try, so they never ask for the
+// camera, whatever the exam form says.
+const securityForStudent = (exam) => {
+  const security = exam.security && typeof exam.security.toObject === 'function' ? exam.security.toObject() : { ...(exam.security || {}) };
+  return exam.accessMode === 'FREE' ? { ...security, enableProctoring: false } : security;
+};
+exports._securityForStudent = securityForStudent;
+
 exports.getExamRules = async (req, res) => {
   try {
-    const exam = await Exam.findById(req.params.id).select('status settings security title');
+    const exam = await Exam.findById(req.params.id).select('status settings security title accessMode');
     if (!exam || exam.status !== 'PUBLISHED') {
       return res.status(400).json({ success: false, message: 'Exam is not available' });
     }
@@ -1119,8 +1127,9 @@ exports.getExamRules = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
+        title: exam.title,
         settings: exam.settings,
-        security: exam.security,
+        security: securityForStudent(exam),
         started: Boolean(submission),
         submissionStatus: submission ? submission.status : 'NOT_STARTED',
       },
@@ -1167,6 +1176,7 @@ exports.startExam = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Exam already submitted' });
     }
 
+    const student = await require('../users/users.model').findById(studentId).select('firstName lastName').lean();
     const lowData = wantsLowData(req);
     const origin = lowData ? requestOrigin(req) : null;
     const questions = (await ExamQuestion.find({ exam: examId }).select('-options.isCorrect -correctAnswerText').populate('subject', 'name').sort({ order: 1 }))
@@ -1180,8 +1190,12 @@ exports.startExam = async (req, res) => {
       data: {
         submission,
         questions,
+        title: exam.title,
         settings: exam.settings,
-        security: exam.security,
+        security: securityForStudent(exam),
+        studentName: [student?.firstName, student?.lastName].filter(Boolean).join(' '),
+        // The real NEET allows no calculator.
+        calculatorAllowed: !(await isNeetExam(exam)),
         resumed,
         // Server clock, so a restarted app continues with the real time left.
         secondsLeft: secondsLeftFor(exam.settings, submission),

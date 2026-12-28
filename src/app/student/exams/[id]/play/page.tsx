@@ -32,6 +32,14 @@ export default function ExamPlayer() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [zoomedImage, setZoomedImage] = useState(null);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  // The start screen. The attempt (and its clock) begins only when the student
+  // presses Start here, not when the page opens.
+  const [startInfo, setStartInfo] = useState(null);
+  const [starting, setStarting] = useState(false);
+  // An option picked but not saved yet ({ [questionId]: changed fields }).
+  // It is never sent on its own: only Save & Next / Save & Mark For Review
+  // turn it into an answer, so the result always matches the question list.
+  const [drafts, setDrafts] = useState({});
 
   const handleContentClick = (e) => {
     const target = e.target;
@@ -117,77 +125,104 @@ export default function ExamPlayer() {
     }
   }, [id, violations, submitting, router]);
 
+  const autoSubmitRef = useRef(handleAutoSubmit);
+  useEffect(() => { autoSubmitRef.current = handleAutoSubmit; }, [handleAutoSubmit]);
+
+  // Opening the page only reads the rules; it does not start the clock.
   useEffect(() => {
-    const initializeExam = async () => {
-      try {
-        // Slow (2G/3G) or data-saver connection: ask for smaller figures.
-        const conn = typeof navigator !== 'undefined' ? (navigator as any).connection : null;
-        const lowData = Boolean(conn && (conn.saveData || ['slow-2g', '2g', '3g'].includes(conn.effectiveType)));
-        const res = await studentAPI.startExam(id, { lowData });
-        const { submission: sub, questions, settings, security } = res.data.data;
-        
-        const sortedQuestions = (questions || []).sort((a, b) => (a.order || 0) - (b.order || 0));
-        setExamState({
-          ...res.data.data,
-          questions: sortedQuestions
-        });
-        setSubmission(sub);
-        
-        if (sortedQuestions.length > 0) {
-          setActiveSubject(getSubjectName(sortedQuestions[0]));
-        } else {
-          setActiveSubject('General');
+    let active = true;
+    studentAPI.getExamRules(id)
+      .then((res) => {
+        if (!active) return;
+        const info = res.data.data;
+        if (['SUBMITTED', 'AUTO_SUBMITTED', 'EVALUATED'].includes(info.submissionStatus)) {
+          toast.error('You have already submitted this test.');
+          router.push('/student/exams');
+          return;
         }
-        
-        // Prefer the server's time left (its clock, and it knows the window end).
-        const serverLeft = res.data.data.secondsLeft;
-        let remaining;
-        if (typeof serverLeft === 'number') {
-          remaining = Math.max(0, Math.floor(serverLeft));
-        } else {
-          const start = new Date(sub.startTime).getTime();
-          const durationMs = settings.durationMinutes * 60 * 1000;
-          remaining = Math.max(0, Math.floor((durationMs - (Date.now() - start)) / 1000));
-        }
-        setTimeLeft(remaining);
-        
-        if (sub.violations) {
-          setViolations({
-            tabSwitches: sub.violations.tabSwitches || 0,
-            fullScreenExits: sub.violations.fullScreenExits || 0
-          });
-        }
-
-        timerRef.current = setInterval(() => {
-          setTimeLeft((prev) => {
-            if (prev <= 1) {
-              clearInterval(timerRef.current);
-              handleAutoSubmit();
-              return 0;
-            }
-            return prev - 1;
-          });
-        }, 1000);
-
-        if (security.enableProctoring) startWebcam(security.proctoringIntervalSeconds);
-        if (security.disableCopyPaste) setupAntiCopy();
-        
+        setStartInfo(info);
         setLoading(false);
-      } catch (error) {
+      })
+      .catch((error) => {
+        if (!active) return;
         toast.error(error?.response?.data?.message || 'Failed to load exam');
         router.push('/student/exams');
-      }
-    };
-
-    initializeExam();
+      });
 
     return () => {
+      active = false;
       clearInterval(timerRef.current);
       clearInterval(snapshotIntervalRef.current);
       stopWebcam();
       cleanupSecurity();
     };
   }, [id]);
+
+  const beginExam = async () => {
+    if (starting) return;
+    setStarting(true);
+    try {
+      // Full screen first (it needs the click), then the camera question, and
+      // only then the attempt: neither pop-up uses up exam time.
+      if (startInfo?.security?.requireFullScreen && !(await requestFullscreen())) return;
+      if (startInfo?.security?.enableProctoring) await startWebcam(startInfo.security.proctoringIntervalSeconds);
+
+      // Slow (2G/3G) or data-saver connection: ask for smaller figures.
+      const conn = typeof navigator !== 'undefined' ? (navigator as any).connection : null;
+      const lowData = Boolean(conn && (conn.saveData || ['slow-2g', '2g', '3g'].includes(conn.effectiveType)));
+      const res = await studentAPI.startExam(id, { lowData });
+      const { submission: sub, questions, settings, security } = res.data.data;
+
+      const sortedQuestions = (questions || []).sort((a, b) => (a.order || 0) - (b.order || 0));
+      setActiveSubject(sortedQuestions.length > 0 ? getSubjectName(sortedQuestions[0]) : 'General');
+
+      // Prefer the server's time left (its clock, and it knows the window end).
+      const serverLeft = res.data.data.secondsLeft;
+      let remaining;
+      if (typeof serverLeft === 'number') {
+        remaining = Math.max(0, Math.floor(serverLeft));
+      } else {
+        const start = new Date(sub.startTime).getTime();
+        const durationMs = settings.durationMinutes * 60 * 1000;
+        remaining = Math.max(0, Math.floor((durationMs - (Date.now() - start)) / 1000));
+      }
+      setTimeLeft(remaining);
+
+      if (sub.violations) {
+        setViolations({
+          tabSwitches: sub.violations.tabSwitches || 0,
+          fullScreenExits: sub.violations.fullScreenExits || 0
+        });
+      }
+
+      questionOpenedAtRef.current = Date.now();
+      setSubmission(sub);
+      setExamState({ ...res.data.data, questions: sortedQuestions });
+      if (security.disableCopyPaste) setupAntiCopy();
+      // A pop-up can close full screen before the test opens; ask again then.
+      if (document.documentElement.requestFullscreen) setIsFullscreen(Boolean(document.fullscreenElement));
+
+      clearInterval(timerRef.current);
+      timerRef.current = setInterval(() => {
+        setTimeLeft((prev) => {
+          if (prev <= 1) {
+            clearInterval(timerRef.current);
+            autoSubmitRef.current();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } catch (error) {
+      toast.error(error?.response?.data?.message || 'Failed to load exam');
+      stopWebcam();
+      clearInterval(snapshotIntervalRef.current);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      router.push('/student/exams');
+    } finally {
+      setStarting(false);
+    }
+  };
 
   useEffect(() => {
     if (!examState || submitting) return;
@@ -230,14 +265,6 @@ export default function ExamPlayer() {
     return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
   }, [examState, violations, submitting]);
 
-  useEffect(() => {
-    if (!loading && isFullscreen && examState?.security?.enableProctoring) {
-      if (!streamRef.current) {
-        startWebcam(examState.security.proctoringIntervalSeconds);
-      }
-    }
-  }, [isFullscreen, loading, examState]);
-
   // Ensure stream stays attached if video element re-renders
   useEffect(() => {
     if (videoRef.current && streamRef.current && videoRef.current.srcObject !== streamRef.current) {
@@ -252,8 +279,10 @@ export default function ExamPlayer() {
         await document.documentElement.requestFullscreen();
       }
       setIsFullscreen(true);
+      return true;
     } catch (e) {
       toast.error('Could not enter full screen mode. Please try again.');
+      return false;
     }
   };
 
@@ -269,7 +298,8 @@ export default function ExamPlayer() {
         snapshotIntervalRef.current = setInterval(takeAndUploadSnapshot, intervalSecs * 1000);
       }
     } catch (err) {
-      toast.error('Webcam access required for this exam.');
+      // The test works without it, so do not call the camera "required".
+      toast('Camera is off. You can still take the test. (Camera ke bina bhi test de sakte ho.)', { duration: 6000 });
     }
   };
 
@@ -307,67 +337,35 @@ export default function ExamPlayer() {
     }
   }, [currentQIdx, examState, submitting]);
 
-  const handleOptionSelect = (questionId, optionId) => {
-    const newAnswers = [...(submission?.answers || [])];
-    const existingIdx = newAnswers.findIndex(a => a.questionId === questionId);
-    
-    if (existingIdx > -1) {
-      newAnswers[existingIdx].selectedOptionId = optionId;
-    } else {
-      newAnswers.push({ questionId, selectedOptionId: optionId, status: 'NOT_ANSWERED' });
-    }
-    setSubmission({ ...submission, answers: newAnswers });
-    studentAPI.saveAnswer(id, { questionId, selectedOptionId: optionId, status: newAnswers[existingIdx]?.status || 'NOT_ANSWERED', timeSpentSeconds: elapsedForQuestion(questionId) }).catch(()=>{});
+  const setDraft = (questionId, fields) => setDrafts((all) => ({ ...all, [questionId]: { ...all[questionId], ...fields } }));
+  const dropDraft = (questionId) => setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([qId]) => qId !== questionId)));
+  const savedAnswerOf = (questionId) => submission?.answers?.find(a => a.questionId === questionId);
+  // What the screen shows: the saved answer with any unsaved change on top.
+  const answerOnScreen = (questionId) => {
+    const saved = savedAnswerOf(questionId);
+    return drafts[questionId] ? { ...saved, ...drafts[questionId] } : saved;
   };
+
+  const handleOptionSelect = (questionId, optionId) => setDraft(questionId, { selectedOptionId: optionId });
 
   const handleMultiOptionToggle = (questionId, optionId) => {
-    const newAnswers = [...(submission?.answers || [])];
-    const existingIdx = newAnswers.findIndex(a => a.questionId === questionId);
-    let selectedIds = (existingIdx > -1 && Array.isArray(newAnswers[existingIdx].selectedOptionIds)) 
-      ? [...newAnswers[existingIdx].selectedOptionIds] 
-      : [];
-    
-    if (selectedIds.includes(optionId)) {
-      selectedIds = selectedIds.filter(id => id !== optionId);
-    } else {
-      selectedIds.push(optionId);
-    }
-
-    if (existingIdx > -1) {
-      newAnswers[existingIdx].selectedOptionIds = selectedIds;
-      newAnswers[existingIdx].selectedOptionId = selectedIds[0] || null;
-    } else {
-      newAnswers.push({ questionId, selectedOptionIds: selectedIds, selectedOptionId: selectedIds[0] || null, status: 'NOT_ANSWERED' });
-    }
-    setSubmission({ ...submission, answers: newAnswers });
-    studentAPI.saveAnswer(id, { 
-      questionId, 
-      selectedOptionIds: selectedIds, 
-      selectedOptionId: selectedIds[0] || null,
-      status: newAnswers[existingIdx]?.status || 'NOT_ANSWERED', 
-      timeSpentSeconds: elapsedForQuestion(questionId) 
-    }).catch(()=>{});
+    const current = answerOnScreen(questionId)?.selectedOptionIds;
+    const selected = Array.isArray(current) ? current : [];
+    const selectedOptionIds = selected.includes(optionId) ? selected.filter(o => o !== optionId) : [...selected, optionId];
+    setDraft(questionId, { selectedOptionIds, selectedOptionId: selectedOptionIds[0] || null });
   };
 
-  const handleNumericChange = (questionId, value) => {
-    const newAnswers = [...(submission?.answers || [])];
-    const existingIdx = newAnswers.findIndex(a => a.questionId === questionId);
-    
-    if (existingIdx > -1) {
-      newAnswers[existingIdx].numericAnswer = value;
-      newAnswers[existingIdx].subjectiveAnswerText = value;
-    } else {
-      newAnswers.push({ questionId, numericAnswer: value, subjectiveAnswerText: value, status: 'NOT_ANSWERED' });
-    }
-    setSubmission({ ...submission, answers: newAnswers });
-    studentAPI.saveAnswer(id, { 
-      questionId, 
-      numericAnswer: value,
-      subjectiveAnswerText: value,
-      status: newAnswers[existingIdx]?.status || 'NOT_ANSWERED', 
-      timeSpentSeconds: elapsedForQuestion(questionId) 
-    }).catch(()=>{});
-  };
+  const handleNumericChange = (questionId, value) => setDraft(questionId, { numericAnswer: value, subjectiveAnswerText: value });
+
+  // Leaving a question with NEXT, BACK or the question list drops a pick that
+  // was not saved, as the real exam does, and says so.
+  const openQuestionId = examState?.questions?.[currentQIdx]?._id;
+  useEffect(() => {
+    const left = Object.keys(drafts).filter((qId) => qId !== openQuestionId);
+    if (!left.length) return;
+    setDrafts((all) => (all[openQuestionId] ? { [openQuestionId]: all[openQuestionId] } : {}));
+    toast('Answer not saved. Press SAVE & NEXT to save it. (Answer save nahi hua.)', { duration: 5000, icon: '⚠️' });
+  }, [openQuestionId]);
 
   const goToNext = () => {
     if (currentQIdx < examState.questions.length - 1) {
@@ -394,51 +392,63 @@ export default function ExamPlayer() {
     return false;
   };
 
-  const updateStatusAndNext = async (qId, status) => {
-    const newAnswers = [...(submission?.answers || [])];
-    let ans = newAnswers.find(a => a.questionId === qId);
-    if (!ans) {
-      ans = { questionId: qId, selectedOptionId: null, status };
-      newAnswers.push(ans);
-    } else {
-      ans.status = status;
+  const savingRef = useRef(false);
+  const updateStatusAndNext = async (qId, status, answer) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    const fields = {
+      selectedOptionId: answer?.selectedOptionId ?? null,
+      selectedOptionIds: answer?.selectedOptionIds || [],
+      numericAnswer: answer?.numericAnswer ?? '',
+      subjectiveAnswerText: answer?.subjectiveAnswerText ?? '',
+    };
+    const body = { questionId: qId, ...fields, status, timeSpentSeconds: elapsedForQuestion(qId) };
+    try {
+      await studentAPI.saveAnswer(id, body).catch(() => studentAPI.saveAnswer(id, body));
+    } catch (error) {
+      // Stay on the question with the pick intact: showing it as answered
+      // when the server does not have it would give wrong marks.
+      toast.error('Answer not saved. Check your internet and press the button again. (Internet check karke dobara dabao.)', { duration: 6000 });
+      return;
+    } finally {
+      savingRef.current = false;
     }
-    setSubmission({ ...submission, answers: newAnswers });
-    await studentAPI.saveAnswer(id, { 
-      questionId: qId, 
-      selectedOptionId: ans.selectedOptionId, 
-      selectedOptionIds: ans.selectedOptionIds,
-      numericAnswer: ans.numericAnswer,
-      subjectiveAnswerText: ans.subjectiveAnswerText,
-      status, 
-      timeSpentSeconds: elapsedForQuestion(qId) 
-    }).catch(()=>{});
+    setSubmission((current) => {
+      const answers = current?.answers || [];
+      const next = { ...answers.find(a => a.questionId === qId), questionId: qId, ...fields, status };
+      return {
+        ...current,
+        answers: answers.some(a => a.questionId === qId) ? answers.map(a => (a.questionId === qId ? next : a)) : [...answers, next],
+      };
+    });
+    dropDraft(qId);
     goToNext();
   };
 
   const handleSaveAndNext = (qId) => {
-    const ans = submission?.answers?.find(a => a.questionId === qId);
-    if (hasAnswered(ans)) {
-      updateStatusAndNext(qId, 'ANSWERED');
-    } else {
-      updateStatusAndNext(qId, 'NOT_ANSWERED');
-    }
+    const ans = answerOnScreen(qId);
+    updateStatusAndNext(qId, hasAnswered(ans) ? 'ANSWERED' : 'NOT_ANSWERED', ans);
   };
 
   const handleSaveAndMarkReview = (qId) => {
-    const ans = submission?.answers?.find(a => a.questionId === qId);
+    const ans = answerOnScreen(qId);
     if (hasAnswered(ans)) {
-      updateStatusAndNext(qId, 'ANSWERED_AND_MARKED_FOR_REVIEW');
+      updateStatusAndNext(qId, 'ANSWERED_AND_MARKED_FOR_REVIEW', ans);
     } else {
       toast.error('Please enter or select an answer first to Save & Mark for Review');
     }
   };
 
+  // Marks without saving a new pick. An answer saved earlier is kept, and the
+  // question list then shows it as answered and marked.
   const handleMarkReviewAndNext = (qId) => {
-    updateStatusAndNext(qId, 'MARKED_FOR_REVIEW');
+    const saved = savedAnswerOf(qId);
+    const keep = ['ANSWERED', 'ANSWERED_AND_MARKED_FOR_REVIEW'].includes(saved?.status) && hasAnswered(saved);
+    updateStatusAndNext(qId, keep ? 'ANSWERED_AND_MARKED_FOR_REVIEW' : 'MARKED_FOR_REVIEW', keep ? saved : null);
   };
 
   const handleClearResponse = async (questionId) => {
+    dropDraft(questionId);
     const newAnswers = [...(submission?.answers || [])];
     const existingIdx = newAnswers.findIndex(a => a.questionId === questionId);
     
@@ -502,6 +512,32 @@ export default function ExamPlayer() {
     return <div className="flex justify-center items-center h-screen bg-gray-50"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div></div>;
   }
 
+  if (!examState) {
+    const fullScreen = Boolean(startInfo?.security?.requireFullScreen);
+    return (
+      <div className="flex flex-col justify-center items-center min-h-screen bg-gray-900 text-white p-6 text-center space-y-5">
+        <Clock className="w-16 h-16 text-warning-500" />
+        <h1 className="text-2xl sm:text-3xl font-bold max-w-2xl">{startInfo?.title || 'Online test'}</h1>
+        <p className="text-gray-300 max-w-md">
+          {startInfo?.started
+            ? 'You started this test earlier. Your saved answers are kept, and the clock has kept running.'
+            : `Time: ${startInfo?.settings?.durationMinutes} minutes. The clock starts only when you press the button below.`}
+        </p>
+        <p className="text-gray-400 max-w-md text-sm">
+          {fullScreen && 'Test full screen mein chalega. Bahar jaane ya dusra tab kholne par warning count hogi. '}
+          Har answer ke baad SAVE &amp; NEXT dabao, tabhi answer count hoga.
+        </p>
+        {startInfo?.security?.enableProctoring && (
+          <p className="text-gray-400 max-w-md text-sm">This test asks for your camera. The clock does not run while you answer that question.</p>
+        )}
+        <Button variant="primary" size="lg" onClick={beginExam} disabled={starting}>
+          {starting ? 'Starting...' : `${fullScreen ? 'Enter Full Screen to ' : ''}${startInfo?.started ? 'Resume' : 'Start'}${fullScreen ? '' : ' Test'}`}
+        </Button>
+        <button type="button" className="text-sm text-gray-400 underline" onClick={() => router.push('/student/exams')}>Go back</button>
+      </div>
+    );
+  }
+
   if (examState?.security?.requireFullScreen && !isFullscreen) {
     return (
       <div className="flex flex-col justify-center items-center h-screen bg-gray-900 text-white p-6 text-center space-y-6">
@@ -509,13 +545,13 @@ export default function ExamPlayer() {
         <h1 className="text-3xl font-bold">Full Screen Required</h1>
         <p className="text-gray-300 max-w-md">This exam requires you to be in full-screen mode to prevent cheating. Exiting full screen will be recorded as a violation.</p>
         <p className="text-gray-400 max-w-md text-sm">Test full screen mein hi chalega. Full screen se bahar jaane ya dusra tab kholne par warning count hogi. Time khatam hone par test apne aap submit ho jayega.</p>
-        <Button variant="primary" size="lg" onClick={requestFullscreen}>Enter Full Screen to Start</Button>
+        <Button variant="primary" size="lg" onClick={requestFullscreen}>Return to Full Screen</Button>
       </div>
     );
   }
 
   const currentQuestion = examState?.questions?.[currentQIdx];
-  const currentAnswer = currentQuestion && submission?.answers?.find(a => a.questionId === currentQuestion._id);
+  const currentAnswer = currentQuestion && answerOnScreen(currentQuestion._id);
   
   const subjects = examState?.questions ? [...new Set(examState.questions.map(q => getSubjectName(q)))] : [];
 
@@ -566,7 +602,7 @@ export default function ExamPlayer() {
         {/* Top Header */}
         <header className="bg-[#1c75b8] text-white h-[56px] lg:h-[60px] flex items-center gap-2 px-3 lg:px-6 z-10 flex-shrink-0">
           <div className="font-bold text-base lg:text-xl truncate flex-1 min-w-0 tracking-wide">
-             {examState.settings.title || 'Online Assessment'}
+             {examState.title || 'Online Assessment'}
           </div>
           {/* Phones and tablets: timer and the question palette live here */}
           <div className="lg:hidden flex items-center gap-2 shrink-0">
@@ -588,7 +624,7 @@ export default function ExamPlayer() {
            {/* Watermark to deter photo capture */}
            <div className="absolute inset-0 pointer-events-none opacity-5 flex items-center justify-center flex-wrap gap-10 overflow-hidden z-0">
               {Array.from({length: 30}).map((_, i) => (
-                <span key={i} className="text-2xl font-bold rotate-45">{submission.student || 'CANDIDATE'}</span>
+                <span key={i} className="text-2xl font-bold rotate-45">{examState.studentName || 'CANDIDATE'}</span>
               ))}
            </div>
 
@@ -810,7 +846,7 @@ export default function ExamPlayer() {
               <div className="flex-1">
                  <div className="text-[11px] text-gray-500 uppercase font-bold tracking-wide">Candidate</div>
                  <div className="text-[15px] font-bold text-gray-800 leading-tight">
-                   {submission?.student?.firstName ? `${submission.student.firstName} ${submission.student.lastName}` : submission?.student?.name || submission?.publicUser?.name || 'Candidate'}
+                   {examState.studentName || 'Student'}
                  </div>
               </div>
               <div className="text-right ml-2">
@@ -823,7 +859,8 @@ export default function ExamPlayer() {
          </div>
 
          {/* Legend */}
-         <BasicCalculator open={calculatorOpen} onToggle={() => setCalculatorOpen(open => !open)} />
+         {/* The real NEET allows no calculator, so NEET tests do not show one */}
+         {examState.calculatorAllowed !== false && <BasicCalculator open={calculatorOpen} onToggle={() => setCalculatorOpen(open => !open)} />}
 
          <div className="p-3 bg-[#e8f1f8] grid grid-cols-2 gap-x-1 gap-y-2 text-[11px] font-bold text-gray-700 border-b border-white border-t border-t-gray-200/50">
             <div className="flex items-center gap-2">
@@ -937,7 +974,17 @@ export default function ExamPlayer() {
            <div className="bg-white p-6 rounded-lg shadow-2xl max-w-sm w-full mx-4 border-t-4 border-[#1c75b8]">
               <h3 className="text-xl font-bold text-gray-900 mb-2">Submit Exam?</h3>
               <p className="text-gray-600 mb-2 text-sm">Are you sure you want to submit? You cannot change your answers after submission.</p>
-              <p className="text-gray-500 mb-6 text-sm">Submit karne ke baad answers badal nahi paoge.</p>
+              <p className="text-gray-500 mb-4 text-sm">Submit karne ke baad answers badal nahi paoge.</p>
+              <dl className="mb-4 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-gray-700">
+                <dt>Answered</dt><dd className="text-right font-bold">{counts.answered + counts.answeredAndMarked}</dd>
+                <dt>Not answered</dt><dd className="text-right font-bold">{counts.notAnswered + counts.notVisited}</dd>
+                <dt>Marked for review, no answer</dt><dd className="text-right font-bold">{counts.markedForReview}</dd>
+              </dl>
+              {drafts[currentQuestion._id] && (
+                <p className="mb-4 rounded bg-amber-50 border border-amber-200 p-2 text-sm text-amber-900">
+                  {`Your answer to question ${currentQIdx + 1} is not saved. Press Cancel, then SAVE & NEXT, to count it.`}
+                </p>
+              )}
               <div className="flex gap-3 justify-end">
                 <Button variant="outline" onClick={() => setShowSubmitModal(false)}>Cancel</Button>
                 <Button variant="primary" className="bg-[#1c75b8] hover:bg-[#155a8f]" onClick={confirmSubmit}>Yes, Submit</Button>

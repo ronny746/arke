@@ -69,24 +69,29 @@ export default function StudentDoubtsPage() {
         }
       }
     });
-
-    // Fetch teachers (Bulletproof fetch for any case variations)
-    fetch('/api/v1/users?role=teacher', {
-      headers: { Authorization: `Bearer ${token}` }
-    })
-    .then(res => res.json())
-    .then(data => {
-      if (data.success && data.data) {
-        const teacherUsers = data.data.filter((u: any) => u.role && u.role.toLowerCase() === 'teacher');
-        setTeachers(teacherUsers);
-      }
-    });
   }, []);
 
   useEffect(() => {
     if (selectedBatch) {
       fetchDoubts();
     }
+  }, [selectedBatch]);
+
+  // Only the chosen batch's teachers can be asked.
+  useEffect(() => {
+    setTeachers([]);
+    setSelectedTeacher('');
+    if (!selectedBatch || selectedBatch === 'ALL') return;
+    let active = true;
+    fetch(`/api/v1/users?role=teacher&batchId=${selectedBatch}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (active && data.success) setTeachers((data.data || []).filter((u: any) => u.role?.toLowerCase() === 'teacher'));
+      })
+      .catch(() => {});
+    return () => { active = false; };
   }, [selectedBatch]);
 
   const fetchDoubts = async () => {
@@ -313,9 +318,12 @@ export default function StudentDoubtsPage() {
                     >
                       <option value="" disabled className="text-gray-900">Select teacher</option>
                       {teachers.map((t: any) => (
-                        <option key={t._id} value={t._id} className="text-gray-900">{t.firstName} {t.lastName}</option>
+                        <option key={t._id} value={t._id} className="text-gray-900">{[t.firstName, t.lastName].filter(Boolean).join(' ')}{t.metadata?.subject ? ` (${t.metadata.subject})` : ''}</option>
                       ))}
                     </select>
+                    {selectedBatch && selectedBatch !== 'ALL' && teachers.length === 0 && (
+                      <p className="mt-1 text-xs text-surface-500">No teacher is assigned to this batch yet.</p>
+                    )}
                   </div>
                 </div>
 
@@ -536,7 +544,7 @@ export default function StudentDoubtsPage() {
               <h3 className="text-base font-bold text-gray-900 mb-1">It's quiet here</h3>
               <p className="text-gray-500 text-sm">
                 {activeTab === 'MY_DOUBTS' 
-                  ? `You haven't asked any doubts yet. (Debug ID: ${currentUserId || 'none'} vs ${doubts.length ? doubts[0]?.studentId?._id || doubts[0]?.studentId?.id || doubts[0]?.studentId || 'no_doubt_id' : 'no_doubts'})` 
+                  ? "You haven't asked any doubts yet."
                   : 'No doubts found.'}
               </p>
             </div>

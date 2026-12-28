@@ -730,6 +730,9 @@ export default function AdminFeesPage() {
                             )}
                           </div>
                         )}
+                        {txn.status === 'FAILED' && !txn.failureReason && (
+                          <div className="mt-1.5 text-[11px] text-gray-500">Reason not recorded</div>
+                        )}
                       </td>
                     </tr>
                   ))}

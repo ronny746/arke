@@ -140,7 +140,7 @@ export default function StudentsPage() {
 
   useEffect(() => {
     if (selectedBatchId && selectedBatchId !== 'UNASSIGNED') {
-      adminAPI.getBatchPerformance(selectedBatchId, filterSubject ? { subject: filterSubject } : undefined)
+      adminAPI.getBatchPerformance(selectedBatchId === 'ALL' ? 'all' : selectedBatchId, filterSubject ? { subject: filterSubject } : undefined)
         .then(res => setBatchAnalysis(res.data?.data || null))
         .catch(() => setBatchAnalysis(null));
     } else {
@@ -1239,7 +1239,7 @@ export default function StudentsPage() {
       {/* MODE 3: BATCH & SUBJECT COHORT ANALYSIS */}
       {viewMode === 'analysis' && (
         <BatchCohortAnalysisView
-          batchId={selectedBatchId || 'all'}
+          batchId={!selectedBatchId || ['ALL', 'UNASSIGNED'].includes(selectedBatchId) ? 'all' : selectedBatchId}
           batches={classes}
           onSelectBatch={setSelectedBatchId}
           initialSubject={filterSubject}

@@ -23,6 +23,12 @@ const canonicalSubjectName = (raw) => {
   return s;
 };
 
+// Leftover test categories are not subjects; they count under General.
+const reportSubjectName = (raw) => {
+  const name = canonicalSubjectName(raw);
+  return !name || /^(test|testing|demo|uncategori[sz]ed)$/i.test(name) ? 'General' : name;
+};
+
 exports.getStudentPerformance = async (studentId) => {
   const User = require('../users/users.model');
   const Batch = require('../batches/batches.model');
@@ -297,7 +303,7 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
   let batchDoc = null;
   let students = [];
 
-  if (batchId && batchId !== 'all') {
+  if (batchId && String(batchId).toLowerCase() !== 'all') {
     // A missing selection arrives as "undefined"/"null"; that used to throw a
     // Mongoose CastError (500). Reject it as a bad request instead.
     if (!require('mongoose').Types.ObjectId.isValid(String(batchId))) {
@@ -397,7 +403,7 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
 
     // Track per-subject for this specific submission
     examQuestions.forEach(q => {
-      const subName = q.subject?.name || 'General';
+      const subName = reportSubjectName(q.subject?.name);
       const topName = q.topic?.name || 'General Topic';
       const possibleMarks = q.marks || 4;
       subPossibleMarks += possibleMarks;
@@ -513,7 +519,7 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
   // Incorporate topic flags into student & subject stats
   flags.forEach(f => {
     const sStat = getOrInitStudent(f.studentId);
-    const subName = f.subjectName || 'General';
+    const subName = reportSubjectName(f.subjectName);
     if (f.flag === 'RED' || f.percentage < 50) {
       sStat.weakTopics.push({ subject: subName, topic: f.topicName, percentage: f.percentage, flag: f.flag });
       const gSub = getOrInitSubject(subName);
@@ -687,3 +693,4 @@ exports.getBatchPerformance = async ({ batchId, instituteId, subject }) => {
 
 
 module.exports._canonicalSubjectName = canonicalSubjectName;
+module.exports._reportSubjectName = reportSubjectName;

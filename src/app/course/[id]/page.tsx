@@ -1,5 +1,6 @@
 "use client";
 
+import { courseIncludes } from '@/utils/course-includes';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Image from 'next/image';
@@ -1843,12 +1844,7 @@ export default function PublicCourseOverviewPage({ identifier }: { identifier?: 
                       <div className="space-y-2">
                         <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Batch Highlights</p>
                         <ul className="space-y-1.5">
-                          {(otherCourse.features || [
-                            "Interactive Live Classes & HD Recordings",
-                            "Daily DPPs with Video Solutions",
-                            "All India Test Series (AITS) CBT",
-                            "24/7 Verified Doubt Assistance"
-                          ]).slice(0, 3).map((f: string, fi: number) => (
+                          {(otherCourse.features?.length ? otherCourse.features : courseIncludes(otherCourse.access).map((i) => i.title)).slice(0, 3).map((f: string, fi: number) => (
                             <li key={fi} className="flex items-start gap-2 text-xs text-gray-700">
                               <CheckCircle2 size={14} className="text-emerald-600 shrink-0 mt-0.5" />
                               <span className="leading-tight font-medium line-clamp-1">{f}</span>

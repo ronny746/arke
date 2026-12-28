@@ -100,6 +100,7 @@ exports.getAllUsers = async (reqUser, query = {}) => {
   delete filter.limit;
   delete filter.page;
   delete filter.skip;
+  delete filter.batchId; // only narrows a learner's teacher list, below
 
   // Admin, teacher, student and parent accounts are tenant-isolated.
   if (reqUser.instituteId) filter.instituteId = reqUser.instituteId;
@@ -152,7 +153,7 @@ exports.getAllUsers = async (reqUser, query = {}) => {
     const studentBatches = await BatchModel.find({
       instituteId: reqUser.instituteId,
       students: { $in: learnerIds }
-    });
+    }).then(list => (query.batchId ? list.filter(b => String(b._id) === String(query.batchId)) : list));
     
     const teacherIds = new Set();
     studentBatches.forEach(batch => {

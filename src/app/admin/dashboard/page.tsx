@@ -43,7 +43,7 @@ export default function AdminDashboard() {
   const stats = [
     { label: 'Total Students', value: dashboardData?.overview?.totalStudents?.toString() || '0', change: 'Total Registered', icon: Users, color: '#0033a0', bg: '#eef2ff', to: '/admin/students' },
     { label: 'Active Teachers', value: dashboardData?.overview?.totalTeachers?.toString() || '0', change: 'Total Registered', icon: GraduationCap, color: '#059669', bg: '#ecfdf5', to: '/admin/teachers' },
-    { label: 'Live Classes Today', value: dashboardData?.overview?.activeClassesToday?.toString() || '0', change: 'Ongoing', icon: Video, color: '#7b3fa0', bg: '#f5f3ff', to: '/admin/live-classes' },
+    { label: 'Classes Today', value: dashboardData?.overview?.activeClassesToday?.toString() || '0', change: `${dashboardData?.overview?.liveNowClasses ?? 0} live now`, icon: Video, color: '#7b3fa0', bg: '#f5f3ff', to: '/admin/live-classes' },
     { label: 'Exams Conducted', value: dashboardData?.overview?.conductedExams?.toString() || '0', change: `${dashboardData?.overview?.totalExams ?? 0} Created`, icon: FileCheck, color: '#e8470a', bg: '#fff7ed', to: '/admin/exams' },
   ];
 

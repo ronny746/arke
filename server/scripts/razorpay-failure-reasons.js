@@ -57,7 +57,7 @@ const run = async (args, { PaymentTransaction, keyId, keySecret, fetchImpl, log 
     .sort({ createdAt: -1 })
     .limit(args.limit);
 
-  const { fromPayment, latestFailedPayment } = require('../modules/payments/razorpay-failure');
+  const { fromPayment, latestFailedPayment, noPaymentTried } = require('../modules/payments/razorpay-failure');
   const rows = [];
   let saved = 0;
   for (const txn of txns) {
@@ -67,6 +67,7 @@ const run = async (args, { PaymentTransaction, keyId, keySecret, fetchImpl, log 
       const payments = await fetchOrderPayments(txn.transactionId, { keyId, keySecret, fetchImpl });
       const failed = latestFailedPayment(payments);
       if (failed) reason = fromPayment(failed, 'api');
+      else if (!payments.length && txn.status === 'FAILED') reason = noPaymentTried();
       else note = payments.length ? `no failed attempt (${payments.map(p => p.status).join(', ')})` : 'no payment attempted';
     } catch (err) {
       note = `lookup failed: ${err.message}`;

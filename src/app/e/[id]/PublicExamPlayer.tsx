@@ -3,6 +3,7 @@ import { Clock, ShieldAlert, ChevronRight, ChevronLeft, CheckCircle2, AlertTrian
 import { Button } from '@/components/ui/Button';
 import ImageZoomModal from '@/components/ui/ImageZoomModal';
 import BasicCalculator from '@/components/exams/BasicCalculator';
+import { isNeetPaper } from '@/utils/neet-paper';
 import { publicAPI } from '@/api/publicAPI';
 import toast from 'react-hot-toast';
 
@@ -20,6 +21,9 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [zoomedImage, setZoomedImage] = useState(null);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  // The clock and camera wait for "Enter Full Screen to Start".
+  const [started, setStarted] = useState(!exam.security?.requireFullScreen);
+  const cameraOn = Boolean(exam.security?.enableProctoring) && exam.accessMode !== 'FREE';
 
   const handleContentClick = (e: React.MouseEvent) => {
     const target = e.target as HTMLElement;
@@ -113,6 +117,9 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
     await submitExamData();
     setSubmitting(false);
   }, [submission, violations, submitting, timeSpentByQuestion]);
+  // The timer is set once, so it reads the newest answers through this ref.
+  const autoSubmitRef = useRef(handleAutoSubmit);
+  useEffect(() => { autoSubmitRef.current = handleAutoSubmit; }, [handleAutoSubmit]);
 
   useEffect(() => {
     const handleBeforeUnload = () => {
@@ -141,6 +148,11 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
   }, [submission, violations, submitted, submitting, exam._id, token, timeSpentByQuestion]);
 
   useEffect(() => {
+    if (isFullscreen) setStarted(true);
+  }, [isFullscreen]);
+
+  useEffect(() => {
+    if (!started) return;
     const startCamera = async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -152,17 +164,17 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
           };
         }
         
-        if (exam.security?.enableProctoring) {
+        if (cameraOn) {
           const intervalSeconds = exam.security.proctoringIntervalSeconds || 5;
           snapshotIntervalRef.current = setInterval(() => {
             takeAndUploadSnapshot();
           }, intervalSeconds * 1000);
         }
       } catch (err) {
-        toast.error('Please allow camera permissions in your browser to start the exam.', { duration: 5000 });
+        toast('Camera is off. You can still take the test.', { duration: 5000 });
       }
     };
-    startCamera();
+    if (cameraOn) startCamera();
 
     timerRef.current = setInterval(() => {
       const activeQuestion = questions[currentQIdxRef.current];
@@ -176,7 +188,7 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           clearInterval(timerRef.current);
-          handleAutoSubmit();
+          autoSubmitRef.current();
           return 0;
         }
         return prev - 1;
@@ -191,7 +203,7 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
       cleanupSecurity();
       if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
     };
-  }, []);
+  }, [started]);
 
   useEffect(() => {
     if (submitting || submitted) return;
@@ -242,6 +254,8 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
     try {
       if (document.documentElement.requestFullscreen) {
         await document.documentElement.requestFullscreen();
+      } else {
+        setIsFullscreen(true); // iPhone has no full screen
       }
     } catch (e) {}
   };
@@ -393,7 +407,7 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
         <ShieldAlert className="w-20 h-20 text-warning-500" />
         <h1 className="text-3xl font-bold">Full Screen Required</h1>
         <p className="text-gray-300 max-w-md">This exam requires you to be in full-screen mode. Exiting full screen will be recorded as a violation.</p>
-        <Button variant="primary" size="lg" onClick={requestFullscreen}>Enter Full Screen to Start</Button>
+        <Button variant="primary" size="lg" onClick={requestFullscreen}>{started ? 'Return to Full Screen' : 'Enter Full Screen to Start'}</Button>
       </div>
     );
   }
@@ -429,7 +443,7 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
 
   return (
     <div className="flex h-screen bg-white overflow-hidden select-none font-sans">
-      {exam.security?.enableProctoring && <canvas ref={canvasRef} className="hidden" />}
+      {cameraOn && <canvas ref={canvasRef} className="hidden" />}
 
       <div className="flex-1 flex flex-col h-full overflow-hidden border-r border-gray-300">
         <header className="bg-[#1c75b8] text-white h-[60px] flex items-center px-6 z-10 flex-shrink-0">
@@ -522,7 +536,7 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
 
       <aside className="w-[320px] bg-[#eef1f8] flex flex-col flex-shrink-0 z-20">
          <div className="bg-white flex flex-col border-b border-gray-300 p-3 pb-2 shadow-sm">
-           {exam.security?.enableProctoring && (
+           {cameraOn && (
              <div className="w-full bg-black rounded overflow-hidden relative mb-3 flex-shrink-0 border border-gray-200" style={{ height: '140px' }}>
                 <video ref={videoRef} autoPlay muted playsInline className="w-full h-full object-cover" style={{ transform: 'scaleX(-1)' }} />
                 <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-black/60 px-2 py-0.5 rounded-full border border-white/20">
@@ -547,7 +561,7 @@ export default function PublicExamPlayer({ exam, questions, token }: any) {
            </div>
          </div>
 
-         <BasicCalculator open={calculatorOpen} onToggle={() => setCalculatorOpen(open => !open)} />
+         {!isNeetPaper(exam.title) && <BasicCalculator open={calculatorOpen} onToggle={() => setCalculatorOpen(open => !open)} />}
 
          <div className="p-3 bg-[#e8f1f8] grid grid-cols-2 gap-x-1 gap-y-2 text-[11px] font-bold text-gray-700 border-b border-white border-t border-t-gray-200/50">
             <div className="flex items-center gap-2">

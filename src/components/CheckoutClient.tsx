@@ -27,7 +27,10 @@ import {
 import { toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LoginModal } from '@/components/LoginModal';
+import { courseIncludes, courseMode } from '@/utils/course-includes';
 import ArkeLogo from '@/components/ArkeLogo';
+
+const INCLUDE_ICONS = { live: Video, recorded: BookOpen, doubts: HelpCircle, notes: BookOpen, dpps: FileText, tests: Award, analysis: ShieldCheck };
 
 const loadRazorpayScript = () => {
   return new Promise((resolve) => {
@@ -386,7 +389,7 @@ export default function CheckoutClient() {
               </h2>
 
               <p className="text-xs sm:text-sm text-gray-600 leading-relaxed mb-6 line-clamp-3">
-                {course.description || 'Comprehensive interactive learning program with live classes, structured study material, regular assessments, and expert doubt resolution.'}
+                {course.description || `Includes: ${courseIncludes(course.access).map((i) => i.title).join(', ')}.`}
               </p>
 
               {/* Quick Specs */}
@@ -411,7 +414,7 @@ export default function CheckoutClient() {
                   <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Mode</span>
                   <span className="text-xs font-black text-gray-900 mt-0.5 flex items-center gap-1">
                     <Video size={13} className="text-[#C99A2E]" />
-                    Live & Recorded
+                    {courseMode(course.access)}
                   </span>
                 </div>
               </div>
@@ -425,24 +428,20 @@ export default function CheckoutClient() {
               </h3>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-2">
-                {[
-                  { icon: Video, title: 'Interactive Live Classes', desc: 'Real-time lectures with active Q&A' },
-                  { icon: FileText, title: 'DPPs & Study Modules', desc: 'Daily practice sheets with video solutions' },
-                  { icon: Award, title: 'All-India Test Series', desc: 'Rank analysis & exam-level tests' },
-                  { icon: HelpCircle, title: 'Dedicated Doubt Support', desc: 'Get doubts cleared by expert faculty' },
-                  { icon: BookOpen, title: 'Recorded Class Vault', desc: 'Access 24/7 lectures for revision' },
-                  { icon: ShieldCheck, title: 'Official Certificate & Analytics', desc: 'Track progress with performance metrics' }
-                ].map((item, idx) => (
-                  <div key={idx} className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50/70 border border-gray-100">
+                {courseIncludes(course.access).map((item) => {
+                  const Icon = INCLUDE_ICONS[item.key];
+                  return (
+                  <div key={item.key} className="flex items-start gap-3 p-3 rounded-2xl bg-gray-50/70 border border-gray-100">
                     <div className="w-8 h-8 rounded-xl bg-[#0B132B] text-[#C99A2E] flex items-center justify-center shrink-0 mt-0.5">
-                      <item.icon size={16} />
+                      <Icon size={16} />
                     </div>
                     <div>
                       <h4 className="text-xs font-bold text-gray-900">{item.title}</h4>
                       <p className="text-[11px] text-gray-500 mt-0.5">{item.desc}</p>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -551,14 +550,14 @@ export default function CheckoutClient() {
 
               {/* User Account Info */}
               <div className="rounded-2xl bg-gray-50 p-4 border border-gray-100 text-xs space-y-1.5">
-                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Student Account</span>
+                <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">{user ? 'You are buying for' : 'Student Account'}</span>
                 {user ? (
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-bold text-gray-900">{user.firstName} {user.lastName}</p>
                       <p className="text-[11px] text-gray-500">{user.email || user.phone}</p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Logged In</span>
+                    <button type="button" onClick={() => setShowLoginModal(true)} className="shrink-0 text-[#2563eb] font-bold hover:underline">Not you? Switch account</button>
                   </div>
                 ) : (
                   <div className="flex items-center justify-between">

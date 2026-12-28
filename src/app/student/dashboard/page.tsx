@@ -1,5 +1,6 @@
 "use client";
 
+import { courseIncludes } from '@/utils/course-includes';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -610,7 +611,7 @@ export default function StudentDashboard() {
                         <FileCheck className="w-3.5 h-3.5 text-[#0B132B]" /> What&apos;s Included
                       </p>
                       <ul className="space-y-2">
-                        {(plan.features || ["Live Interactive Classes", "Chapterwise DPPs & Video Solutions", "Computer-based Test Series", "NCERT Modules"]).slice(0, 4).map((f: string, fi: number) => (
+                        {(plan.features?.length ? plan.features : courseIncludes(plan.access).map((i) => i.title)).slice(0, 4).map((f: string, fi: number) => (
                           <li key={fi} className="flex items-start gap-2.5 text-xs text-gray-700">
                             <span className="mt-0.5 w-4 h-4 flex-shrink-0 rounded-full flex items-center justify-center bg-emerald-100 text-emerald-700">
                               <Check className="w-2.5 h-2.5 stroke-[3]" />

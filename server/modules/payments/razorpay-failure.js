@@ -44,4 +44,12 @@ const latestFailedPayment = (payments = []) => payments
 
 const hasAnyDetail = (reason) => Boolean(reason && (reason.code || reason.description || reason.reason));
 
-module.exports = { fromCheckoutError, fromPayment, latestFailedPayment, hasAnyDetail };
+// The order was made (the student pressed Pay) but Razorpay has no payment for it.
+const noPaymentTried = () => ({
+  code: 'NO_PAYMENT_TRIED',
+  description: 'No payment was tried. The student opened the order but did not pay.',
+  origin: 'api',
+  at: new Date()
+});
+
+module.exports = { noPaymentTried, fromCheckoutError, fromPayment, latestFailedPayment, hasAnyDetail };

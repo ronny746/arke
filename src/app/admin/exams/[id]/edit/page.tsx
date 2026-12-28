@@ -867,7 +867,10 @@ export default function ExamBuilder() {
           </div>
 
           {isNeetExam ? (
-            <p className="text-sm text-gray-500">This is a NEET test, so students do not see an Expected JEE Main percentile.</p>
+            <div className="space-y-2">
+              <h3 className="text-lg font-semibold border-b pb-2">NEET test</h3>
+              <p className="text-sm text-gray-500">Students see their NEET marks, accuracy and chapter analysis. There is no JEE Main level or percentile, and no calculator.</p>
+            </div>
           ) : (
           <div className="space-y-2">
             <h3 className="text-lg font-semibold border-b pb-2">Level vs JEE Main</h3>
