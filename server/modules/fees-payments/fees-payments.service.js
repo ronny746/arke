@@ -1,5 +1,32 @@
 const { FeeRecord, PaymentTransaction } = require('./fees-payments.model');
 
+// Marks an unpaid Razorpay order FAILED with the reason. An order Razorpay
+// says was paid is left as it is: it must never be shown as failed.
+const settleOldRazorpayOrder = async (txn) => {
+  if (!txn.createdAt || Date.now() - new Date(txn.createdAt).getTime() <= 15 * 60 * 1000) return;
+  const razorpayService = require('../payments/razorpay.service');
+  const { fromPayment, latestFailedPayment, noPaymentTried } = require('../payments/razorpay-failure');
+  let failureReason;
+  if (razorpayService.razorpay) {
+    try {
+      const payments = await razorpayService.fetchOrderPayments(txn.transactionId);
+      if (payments.some((p) => ['captured', 'authorized'].includes(p?.status))) {
+        console.warn(`[getTransactions] ${txn.transactionId} is paid at Razorpay but PENDING here`);
+        return;
+      }
+      const failed = latestFailedPayment(payments);
+      failureReason = failed ? fromPayment(failed, 'api') : noPaymentTried();
+    } catch (err) {
+      console.warn('[getTransactions] Razorpay lookup error:', err?.error?.description || err.message);
+      return;
+    }
+  }
+  const update = { status: 'FAILED', gatewayStatus: 'timeout_cancelled', ...(failureReason && { failureReason }) };
+  // Only if still pending: a payment may have been confirmed meanwhile.
+  const { modifiedCount } = await PaymentTransaction.updateOne({ _id: txn._id, status: 'PENDING' }, { $set: update });
+  if (modifiedCount) Object.assign(txn, update);
+};
+
 exports.generateFee = async (reqUser, payload) => {
   const fee = new FeeRecord({
     ...payload,
@@ -149,7 +176,10 @@ exports.getTransactions = async (reqUser, filters = {}) => {
 
   const populatedTxns = await Promise.all(rawTxns.map(async (txn) => {
     // Auto-resolve pending Easebuzz transactions
-    if (txn.status === 'PENDING' && txn.transactionId) {
+    // A Razorpay order still pending after 15 minutes: ask Razorpay why.
+    if (txn.status === 'PENDING' && txn.paymentMethod === 'RAZORPAY') {
+      await settleOldRazorpayOrder(txn);
+    } else if (txn.status === 'PENDING' && txn.transactionId) {
       try {
         const easebuzzService = require('../payments/easebuzz.service');
         const userEmail = txn.studentId?.email || '';
@@ -667,3 +697,5 @@ exports.checkAndSendDueReminders = async (instituteId) => {
   return { success: true, remindersSent };
 };
 
+
+exports._settleOldRazorpayOrder = settleOldRazorpayOrder;

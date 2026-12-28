@@ -32,11 +32,6 @@ exports.getDoubtsByBatch = async (req, res) => {
       .populate('teacherId', 'firstName lastName name email profilePicture')
       .sort({ createdAt: -1 });
       
-    if (doubts.length > 0) {
-      console.log('--- DEBUG DOUBT ---');
-      console.log('Doubt studentId:', doubts[0].studentId);
-      console.log('User accessing:', req.user);
-    }
     res.status(200).json({ success: true, data: doubts });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

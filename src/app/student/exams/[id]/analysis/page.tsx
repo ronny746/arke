@@ -33,6 +33,8 @@ export default function ExamAnalysis() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
+  // Set when the exam shows results only after it closes for everyone.
+  const [resultsAt, setResultsAt] = useState<string | null>(null);
   const [activeSubject, setActiveSubject] = useState('');
   const [generatingDPP, setGeneratingDPP] = useState(false);
   const [remedialDpps, setRemedialDpps] = useState([]);
@@ -117,6 +119,11 @@ export default function ExamAnalysis() {
         setExpandedSubject(Object.keys(analysisRes.data.data.nestedStats)[0]);
       }
     } catch (error) {
+      const availableAt = error?.response?.data?.resultsAvailableAt;
+      if (availableAt) {
+        setResultsAt(availableAt);
+        return;
+      }
       toast.error('Failed to load exam analysis');
       router.push('/student/exams');
     } finally {
@@ -241,6 +248,23 @@ export default function ExamAnalysis() {
 
   if (loading) {
     return <div className="flex justify-center py-20"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div></div>;
+  }
+
+  if (resultsAt) {
+    return (
+      <div className="p-4 sm:p-6">
+        <Card className="mx-auto max-w-lg p-8 text-center sm:p-10">
+          <CheckCircle className="mx-auto mb-4 h-12 w-12 text-success-600" aria-hidden="true" />
+          <h1 className="text-xl font-bold text-gray-900">Your test is submitted</h1>
+          <p className="mt-2 text-gray-600">
+            The result opens on{' '}
+            <strong className="text-gray-900">{new Date(resultsAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</strong>,
+            when the test closes for everyone.
+          </p>
+          <Button variant="primary" className="mt-6" onClick={() => router.push('/student/exams')}>Back to My Exams</Button>
+        </Card>
+      </div>
+    );
   }
 
   if (!data) return null;

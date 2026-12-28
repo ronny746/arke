@@ -19,6 +19,20 @@ const snippetOf = (q) => {
 
 const hasContent = (opt) => Boolean(stripHtml(opt?.text) || String(opt?.imageUrl || '').trim());
 
+// "In the circuit shown in the figure", "the graph given below": text that
+// points at a picture. Plain uses ("significant figures", "the current in the
+// circuit", "the image formed by a mirror") must not match.
+const PICTURE = '(?:figures?|fig\\.|diagrams?|graphs?|circuits?|pictures?|images?)';
+const POINTS_AT_PICTURE = new RegExp([
+  `\\b(?:shown|given|depicted|drawn|illustrated)\\s+(?:here\\s+)?(?:in|by|as)\\s+(?:the\\s+)?(?:\\w+\\s+)?${PICTURE}(?![\\w])`,
+  `\\b(?:following|adjoining|adjacent|accompanying|given)\\s+(?:figure|fig\\.|diagram|picture)(?!\\w)`,
+  `\\b${PICTURE}\\s+(?:is\\s+|are\\s+)?(?:shown|given|drawn)?\\s*(?:below|above|alongside)(?!\\w)`,
+  `\\b(?:in|from|see|refer to)\\s+(?:the\\s+)?(?:figure|fig\\.|diagram)\\s*(?:[,.:;)]|\\d|$)`,
+].join('|'), 'i');
+const hasPicture = (q) => Boolean(String(q?.questionImageUrl || '').trim())
+  || /<(?:img|svg|table)\b/i.test(String(q?.questionText || ''))
+  || (Array.isArray(q?.options) && q.options.some((o) => String(o?.imageUrl || '').trim() || /<(?:img|svg)\b/i.test(String(o?.text || ''))));
+
 const problemsOf = (q) => {
   const type = String(q?.type || 'MCQ').toUpperCase();
   const options = Array.isArray(q?.options) ? q.options : [];
@@ -28,6 +42,10 @@ const problemsOf = (q) => {
 
   if (!stripHtml(q?.questionText) && !String(q?.questionImageUrl || '').trim()) {
     problems.push('Question text is empty');
+  }
+
+  if (/<img\b(?![^>]*\bsrc\s*=\s*["']?[^"'\s>])/i.test(String(q?.questionText || '')) || (POINTS_AT_PICTURE.test(stripHtml(q?.questionText)) && !hasPicture(q))) {
+    problems.push('The picture is missing (the question mentions a figure)');
   }
 
   if (SINGLE_CORRECT.has(type) || type === 'MULTIPLE_CORRECT') {

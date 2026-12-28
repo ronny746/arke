@@ -21,3 +21,27 @@ test('a student reading another user only gets a teacher public profile', async 
   assert.equal(captured.role, 'teacher');
   assert.doesNotMatch(captured.projection, /email|phone|-password/);
 });
+
+test('a student can narrow the teacher list to one of their own batches only', async (t) => {
+  const BatchModel = require('../batches/batches.model');
+  const CourseModel = require('../courses/courses.model');
+  t.mock.method(CourseModel, 'find', () => ({ select: async () => [] }));
+  let filter;
+  t.mock.method(BatchModel, 'find', () => {
+    const list = Promise.resolve([{ _id: 'b1', batchTeacherId: 't1', teachers: [] }, { _id: 'b2', batchTeacherId: 't2', teachers: [] }]);
+    return Object.assign(list, { populate: () => list, select: () => list, lean: () => list });
+  });
+  t.mock.method(UserModel, 'find', (q) => {
+    filter = q;
+    const b = { select: () => b, populate: () => b, sort: () => b, limit: () => b, lean: () => b, exec: async () => [], then: (r) => r([]) };
+    return b;
+  });
+  const me = { role: 'student', userId: 'u1', instituteId: 'i1' };
+  await UserService.getAllUsers(me, { role: 'teacher', batchId: 'b2' });
+  assert.deepEqual(filter._id, { $in: ['t2'] });
+  assert.equal(filter.batchId, undefined);
+  await UserService.getAllUsers(me, { role: 'teacher', batchId: 'someone-elses' });
+  assert.deepEqual(filter._id, { $in: [] });
+  await UserService.getAllUsers(me, { role: 'teacher' });
+  assert.deepEqual(filter._id, { $in: ['t1', 't2'] });
+});

@@ -1,3 +1,4 @@
+const { pickableQuestionsPipeline, instituteExamIds } = require('./question-sources');
 const { checkQuestions } = require('./question-check');
 const QuestionBank = require('./question-bank.model');
 const ExamService = require('./exam.service');
@@ -140,6 +141,35 @@ exports.uploadDocx = async (req, res) => {
   }
 };
 
+// Answers are part of these questions, so this is for admins only.
+const wantsExamQuestions = (req) => req.query?.includeExams === '1' && req.user.role !== 'teacher' && req.user.role !== 'student' && Boolean(req.user.instituteId);
+
+// Same rows as getHierarchy's own pipeline, with the names looked up in one go
+// (a $lookup for each of thousands of topics took seconds).
+const countPickableQuestions = async (instituteId) => {
+  const mongoose = require('mongoose');
+  const rows = await QuestionBank.aggregate([
+    ...pickableQuestionsPipeline({ instituteId, examIds: await instituteExamIds(instituteId), countOnly: true }),
+    { $group: { _id: { subject: '$subject', chapter: '$chapter', topic: '$topic', difficulty: '$difficulty' }, count: { $sum: 1 } } },
+  ]).allowDiskUse(true);
+  const load = async (collection, ids) => {
+    const docs = await mongoose.connection.db.collection(collection)
+      .find({ _id: { $in: ids } }, { projection: { name: 1, class: 1, className: 1, isUnpublished: 1 } }).toArray();
+    return new Map(docs.map((d) => [String(d._id), d]));
+  };
+  const [subjects, chapters, topics] = await Promise.all([
+    load('questioncategories', rows.map((r) => r._id.subject)),
+    load('questionchapters', rows.map((r) => r._id.chapter)),
+    load('questiontopics', rows.map((r) => r._id.topic)),
+  ]);
+  const classes = await load('questionclasses', [...subjects.values()].map((s) => s.class).filter(Boolean));
+  const one = (map, id) => [map.get(String(id))].filter(Boolean);
+  return rows.map((r) => {
+    const subjectDoc = one(subjects, r._id.subject);
+    return { ...r, subjectDoc, subjectClassDoc: one(classes, subjectDoc[0]?.class), chapterDoc: one(chapters, r._id.chapter), topicDoc: one(topics, r._id.topic) };
+  });
+};
+
 exports.getHierarchy = async (req, res) => {
   try {
     const matchStage = { bankType: { $nin: ['FULL_PAPER', 'PART_PAPER'] } };
@@ -173,7 +203,11 @@ exports.getHierarchy = async (req, res) => {
       }
     ];
 
-    const results = await QuestionBank.aggregate(pipeline);
+    // The exam pages also offer questions that were only uploaded into exams.
+    const withExams = wantsExamQuestions(req);
+    const results = withExams
+      ? await countPickableQuestions(req.user.instituteId)
+      : await QuestionBank.aggregate(pipeline);
 
     // Transform into a nested tree structure
     const tree = {};
@@ -266,6 +300,21 @@ exports.getQuestionsByHierarchy = async (req, res) => {
     const { subject, chapter, topic, topics, subjectName, topicName, difficulty, search, random, limit } = req.query;
     const escapeRegex = (str) => String(str).replace(/[/\-\\^$*+?.()|[\]{}]/g, '\\$&');
     
+    if (wantsExamQuestions(req)) {
+      const { examId } = req.query;
+      const isId = (v) => require('mongoose').Types.ObjectId.isValid(String(v));
+      if (![subject, chapter, topic].every((v) => v && isId(v))) {
+        return res.status(400).json({ success: false, message: 'Please choose a subject, chapter and topic.' });
+      }
+      const data = await QuestionBank.aggregate(pickableQuestionsPipeline({
+        instituteId: req.user.instituteId,
+        examIds: await instituteExamIds(req.user.instituteId),
+        match: { subject, chapter, topic },
+        currentExamId: isId(examId) ? examId : null,
+      })).allowDiskUse(true);
+      return res.status(200).json({ success: true, data });
+    }
+
     // Using aggregation to filter within QuestionBank documents
     const matchStage = {};
     if (req.user.instituteId) {

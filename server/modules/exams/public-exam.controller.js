@@ -104,7 +104,8 @@ exports.submitPublicExam = async (req, res) => {
 
     const evaluatedAnswers = questions.map(q => {
       const studentAns = answers.find(a => a.questionId === q._id.toString());
-      if (!studentAns || studentAns.status === 'NOT_ANSWERED') {
+      // Only what the question list shows as answered counts.
+      if (!studentAns || !['ANSWERED', 'ANSWERED_AND_MARKED_FOR_REVIEW'].includes(studentAns.status)) {
         totalUnattempted++;
         return {
           questionId: q._id,

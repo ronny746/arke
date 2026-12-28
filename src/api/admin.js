@@ -88,7 +88,7 @@ export const adminAPI = {
   togglePublishCategory: (type, id, isUnpublished) => axiosInstance.put(`/question-categories/toggle/${type}/${id}`, { isUnpublished }),
 
   getQuestionBanks: (params) => axiosInstance.get('/question-banks', { params }),
-  getQuestionBankHierarchy: () => axiosInstance.get('/question-banks/hierarchy'),
+  getQuestionBankHierarchy: (params) => axiosInstance.get('/question-banks/hierarchy', { params }),
   getQuestionsByHierarchy: (params) => axiosInstance.get('/question-banks/questions', { params }),
   createQuestionBank: (data) => axiosInstance.post('/question-banks', data),
   getQuestionBankById: (id) => axiosInstance.get(`/question-banks/${id}`),

@@ -63,3 +63,32 @@ test('snippet is plain text and short', () => {
   assert.equal(r.issues[0].snippet.length, 80);
   assert.ok(!r.issues[0].snippet.includes('<'));
 });
+
+test('a question that points at a figure but has none is reported', () => {
+  const missing = [
+    'In the circuit shown in the figure, find the current.',
+    'The graph given below shows velocity against time.',
+    'Find the area of the following figure',
+    'Refer to the figure, and find x.',
+    'Look at this <img alt="fig"> and answer',
+  ];
+  for (const questionText of missing) {
+    const r = checkQuestions([{ type: 'MCQ', questionText, options: opts([0]) }]);
+    assert.match(r.issues[0]?.problems.join() || '', /picture is missing/, questionText);
+  }
+});
+
+test('plain use of figure, circuit or image, or a question with its picture, is fine', () => {
+  const fine = [
+    { questionText: 'What is the number of significant figures in 3400?' },
+    { questionText: 'The current in the circuit is 2 A. Find the power.' },
+    { questionText: 'The image formed by a convex mirror is a quarter of the size of the object.' },
+    { questionText: 'The area of the figure bounded by y = x and x = 1 is' },
+    { questionText: 'In the figure, find x. <img src="https://a.b/c.png">' },
+    { questionText: 'In the figure, find x.', questionImageUrl: 'https://a.b/c.png' },
+  ];
+  for (const q of fine) {
+    const r = checkQuestions([{ type: 'MCQ', options: opts([0]), ...q }]);
+    assert.equal(r.issueCount, 0, q.questionText);
+  }
+});

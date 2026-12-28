@@ -11,6 +11,7 @@ const { computeExpectedPercentile, resolveLevel, resolveConfig, isNeetPaper } = 
 const { weakestChapters, resultSummary, missingChapterIds } = require('./result-summary');
 const { secondsLeftFor } = require('./attempt-time');
 const { checkQuestions } = require('./question-check');
+const { testKind } = require('./test-kind');
 const { checkQuestionsWithImages } = require('./question-images');
 const { lowDataQuestion, wantsLowData, requestOrigin } = require('../media-img/low-data');
 
@@ -785,6 +786,21 @@ exports.getLiveMonitoringData = async (req, res) => {
 
 // --- Student APIs ---
 
+// Map of exam id -> subject names used in it ("PHYSICS" and "Physics" are one).
+const subjectsByExam = async (examIds) => {
+  const { _canonicalSubjectName: nameOf } = require('../analytics-reports/student-analytics.service');
+  const Category = require('./category.model');
+  const [pairs, categories] = await Promise.all([
+    ExamQuestion.aggregate([
+      { $match: { exam: { $in: examIds }, isDeleted: { $ne: true }, subject: { $ne: null } } },
+      { $group: { _id: '$exam', subjects: { $addToSet: '$subject' } } },
+    ]),
+    (Category.QuestionCategory || Category).find({}).select('name').lean(),
+  ]);
+  const names = new Map(categories.map((c) => [String(c._id), nameOf(c.name)]));
+  return new Map(pairs.map((p) => [String(p._id), [...new Set(p.subjects.map((id) => names.get(String(id))).filter(Boolean))].sort()]));
+};
+
 exports.getStudentExams = async (req, res) => {
   try {
     const Batch = require('../batches/batches.model');
@@ -794,8 +810,9 @@ exports.getStudentExams = async (req, res) => {
     // FREE tests are open to every signed-in student of the institute; batch
     // tests only when the student's plan includes the test series.
     const or = [{ accessMode: 'FREE' }];
+    let studentClasses = [];
     if (hasTestSeries) {
-      const studentClasses = await Batch.find({ students: req.user.userId }).select('_id');
+      studentClasses = await Batch.find({ students: req.user.userId }).select('_id name');
       or.push({ assignedBatches: { $in: studentClasses.map(c => c._id) } });
     }
 
@@ -810,11 +827,23 @@ exports.getStudentExams = async (req, res) => {
     const ExamSubmission = require('./exam-submission.model');
     const submissions = await ExamSubmission.find({ student: req.user.userId });
     
+    // What the My Exams filters need: series (the student's own batches),
+    // subjects and kind of test.
+    const subjectsOf = await subjectsByExam(exams.map((exam) => exam._id)).catch((err) => {
+      console.warn('[getStudentExams] subjects not loaded:', err.message);
+      return new Map(); // only the subject filter needs them
+    });
     const data = exams.map(exam => {
       const sub = submissions.find(s => s.exam.toString() === exam._id.toString());
+      const plain = exam.toObject();
+      const assigned = new Set((plain.assignedBatches || []).map(String));
       return {
-        ...exam.toObject(),
+        ...plain,
+        series: studentClasses.filter((b) => assigned.has(String(b._id))).map((b) => b.name),
+        subjects: subjectsOf.get(String(exam._id)) || [],
+        kind: testKind(plain.title),
         submissionStatus: sub ? sub.status : 'NOT_STARTED',
+        submittedAt: sub ? sub.endTime || sub.updatedAt || null : null,
         score: sub ? sub.score : null
       };
     });
@@ -1108,9 +1137,17 @@ const mergeViolations = (current, incoming) => {
 };
 exports._mergeViolations = mergeViolations;
 
+// Free tests are open to anyone who wants to try, so they never ask for the
+// camera, whatever the exam form says.
+const securityForStudent = (exam) => {
+  const security = exam.security && typeof exam.security.toObject === 'function' ? exam.security.toObject() : { ...(exam.security || {}) };
+  return exam.accessMode === 'FREE' ? { ...security, enableProctoring: false } : security;
+};
+exports._securityForStudent = securityForStudent;
+
 exports.getExamRules = async (req, res) => {
   try {
-    const exam = await Exam.findById(req.params.id).select('status settings security title');
+    const exam = await Exam.findById(req.params.id).select('status settings security title accessMode');
     if (!exam || exam.status !== 'PUBLISHED') {
       return res.status(400).json({ success: false, message: 'Exam is not available' });
     }
@@ -1119,8 +1156,9 @@ exports.getExamRules = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
+        title: exam.title,
         settings: exam.settings,
-        security: exam.security,
+        security: securityForStudent(exam),
         started: Boolean(submission),
         submissionStatus: submission ? submission.status : 'NOT_STARTED',
       },
@@ -1167,6 +1205,7 @@ exports.startExam = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Exam already submitted' });
     }
 
+    const student = await require('../users/users.model').findById(studentId).select('firstName lastName').lean();
     const lowData = wantsLowData(req);
     const origin = lowData ? requestOrigin(req) : null;
     const questions = (await ExamQuestion.find({ exam: examId }).select('-options.isCorrect -correctAnswerText').populate('subject', 'name').sort({ order: 1 }))
@@ -1180,8 +1219,12 @@ exports.startExam = async (req, res) => {
       data: {
         submission,
         questions,
+        title: exam.title,
         settings: exam.settings,
-        security: exam.security,
+        security: securityForStudent(exam),
+        studentName: [student?.firstName, student?.lastName].filter(Boolean).join(' '),
+        // The real NEET allows no calculator.
+        calculatorAllowed: !(await isNeetExam(exam)),
         resumed,
         // Server clock, so a restarted app continues with the real time left.
         secondsLeft: secondsLeftFor(exam.settings, submission),

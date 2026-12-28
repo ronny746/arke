@@ -1,5 +1,6 @@
 "use client";
 
+import { BOTH_CLASSES, chosenClasses, hasBothClasses, inClasses, mergeSubjects } from '@/utils/exam-classes';
 import { useState, useEffect } from 'react';
 import { isNeetPaper } from '@/utils/neet-paper';
 import { useRouter, useParams } from 'next/navigation';
@@ -49,6 +50,7 @@ export default function ExamBuilder() {
   // Questions State
   const [questions, setQuestions] = useState<any[]>([]);
   const [hierarchy, setHierarchy] = useState<any[]>([]);
+  const [hierarchyState, setHierarchyState] = useState('loading'); // loading | ready | failed
   
   // Selection states
   const [availableClasses, setAvailableClasses] = useState<any[]>([]);
@@ -185,7 +187,7 @@ export default function ExamBuilder() {
 
   const ensureTopicQuestionsLoaded = async (topicId, subjectId, chapterId) => {
     if (localTopicQuestions[topicId]) return localTopicQuestions[topicId];
-    const res = await adminAPI.getQuestionsByHierarchy({ subject: subjectId, chapter: chapterId, topic: topicId });
+    const res = await adminAPI.getQuestionsByHierarchy({ subject: subjectId, chapter: chapterId, topic: topicId, includeExams: 1 });
     const fetched = res.data?.data || [];
     setLocalTopicQuestions(prev => ({ ...prev, [topicId]: fetched }));
     return fetched;
@@ -240,10 +242,12 @@ export default function ExamBuilder() {
 
   const fetchHierarchy = async () => {
     try {
-      const res = await adminAPI.getQuestionBankHierarchy();
+      const res = await adminAPI.getQuestionBankHierarchy({ includeExams: 1 });
       setHierarchy(res.data?.data || []);
+      setHierarchyState('ready');
     } catch (error) {
       console.error("Failed to load question bank hierarchy", error);
+      setHierarchyState('failed');
     }
   };
 
@@ -395,10 +399,10 @@ export default function ExamBuilder() {
       );
     }
     
-    const subjectNode = hierarchy.find(s => s._id === selectedSubject);
+    const subjectNode = filteredSubjects.find(s => s._id === selectedSubject);
     if (!subjectNode) return <div className="text-center py-8 text-gray-500">Subject details not found in hierarchy.</div>;
     
-    const chapters = Object.values(subjectNode.chapters || {}).filter(c => !c.isUnpublished);
+    const chapters = (Object.values(subjectNode.chapters || {}) as any[]).filter(c => !c.isUnpublished);
     if (chapters.length === 0) return <div className="text-center py-8 text-gray-500">No chapters found for this subject</div>;
     
     return (
@@ -416,7 +420,7 @@ export default function ExamBuilder() {
                     <FolderOpen className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-gray-900 text-sm">{ch.name}</h3>
+                    <h3 className="font-bold text-gray-900 text-sm">{ch.name}{ch.className ? ` (${ch.className})` : ''}</h3>
                     <p className="text-xs text-gray-500">{ch.count} Questions Total</p>
                   </div>
                 </div>
@@ -428,7 +432,7 @@ export default function ExamBuilder() {
               {isExpanded && (
                 <div className="p-3 bg-gray-50 space-y-2">
                   {ch.topics && ch.topics.length > 0 ? (
-                    ch.topics.map(t => renderTopicRow(t, selectedSubject, ch._id))
+                    ch.topics.map(t => renderTopicRow(t, ch.subjectId || selectedSubject, ch._id))
                   ) : (
                     <div className="text-center text-sm text-gray-500 py-4">No topics found in this chapter</div>
                   )}
@@ -537,19 +541,11 @@ export default function ExamBuilder() {
   const selectedClassObj = questionClasses.find(c => c._id === selectedClassId);
   const selectedClassName = selectedClassObj?.name || '';
 
-  const filteredSubjects = hierarchy.filter(sub => {
-    if (!selectedClassId) return true;
-    const subClassId = typeof sub.class === 'object' ? sub.class?._id : sub.class;
-    if (subClassId && subClassId === selectedClassId) return true;
-    if (sub.className && sub.className.toLowerCase() === selectedClassName.toLowerCase()) return true;
-    const catMatch = allCategories.find(c => c._id === sub._id);
-    if (catMatch) {
-      const catClassId = typeof catMatch.class === 'object' ? catMatch.class?._id : catMatch.class;
-      if (catClassId === selectedClassId) return true;
-      if (catMatch.className && catMatch.className.toLowerCase() === selectedClassName.toLowerCase()) return true;
-    }
-    return false;
-  });
+  // One class, or Class 11 and 12 together.
+  const pickedClasses = chosenClasses(selectedClassId, questionClasses);
+  const subjectsInClass = hierarchy.filter(sub => !selectedClassId || inClasses(sub, pickedClasses)
+    || inClasses(allCategories.find(c => c._id === sub._id), pickedClasses));
+  const filteredSubjects = selectedClassId === BOTH_CLASSES ? mergeSubjects(subjectsInClass) : subjectsInClass;
 
   const uploadSubjects = allCategories.filter(cat => {
     if (!selectedClassId) return false;
@@ -563,14 +559,12 @@ export default function ExamBuilder() {
 
   const filteredFullPapers = fullPapers.filter(paper => {
     if (!selectedClassId) return true;
-    const paperClassId = typeof paper.class === 'object' ? paper.class?._id : paper.class;
-    return paperClassId === selectedClassId || (paper.className && paper.className.toLowerCase() === selectedClassName.toLowerCase());
+    return inClasses(paper, pickedClasses);
   });
 
   const filteredPartPapers = partPapers.filter(paper => {
     if (!selectedClassId) return true;
-    const paperClassId = typeof paper.class === 'object' ? paper.class?._id : paper.class;
-    return paperClassId === selectedClassId || (paper.className && paper.className.toLowerCase() === selectedClassName.toLowerCase());
+    return inClasses(paper, pickedClasses);
   });
 
   return (
@@ -739,7 +733,10 @@ export default function ExamBuilder() {
           </div>
 
           {isNeetExam ? (
-            <p className="text-sm text-gray-500">This is a NEET test, so students do not see an Expected JEE Main percentile.</p>
+            <div className="space-y-2">
+              <h3 className="text-lg font-semibold border-b pb-2">NEET test</h3>
+              <p className="text-sm text-gray-500">Students see their NEET marks, accuracy and chapter analysis. There is no JEE Main level or percentile, and no calculator.</p>
+            </div>
           ) : (
           <div className="space-y-2">
             <h3 className="text-lg font-semibold border-b pb-2">Level vs JEE Main</h3>
@@ -850,7 +847,14 @@ export default function ExamBuilder() {
                       ? 'bg-white shadow text-primary-600'
                       : 'text-gray-500 hover:text-gray-700'
                   }`}
-                  onClick={() => setQuestionSourceTab('UPLOAD_DOCX')}
+                  onClick={() => {
+                    // An uploaded file is saved under one class.
+                    if (selectedClassId === BOTH_CLASSES) {
+                      setSelectedClassId('');
+                      setSelectedSubject('');
+                    }
+                    setQuestionSourceTab('UPLOAD_DOCX');
+                  }}
                 >
                   <FileUp className="w-4 h-4" />
                   Upload Word (.docx)
@@ -872,6 +876,7 @@ export default function ExamBuilder() {
                         }}
                       >
                         <option value="">-- Choose a Class --</option>
+                        {hasBothClasses(questionClasses) && <option value={BOTH_CLASSES}>Class 11 + 12 (both)</option>}
                         {questionClasses.map(cls => (
                           <option key={cls._id} value={cls._id}>{cls.name}</option>
                         ))}
@@ -892,7 +897,10 @@ export default function ExamBuilder() {
                         <option value="">
                           {!selectedClassId 
                             ? '-- Select a Class first --' 
-                            : (filteredSubjects.length === 0 ? '-- No subjects found in this class --' : '-- Choose a Subject --')}
+                            : (filteredSubjects.length > 0 ? '-- Choose a Subject --'
+                              : hierarchyState === 'loading' ? 'Loading subjects...'
+                              : hierarchyState === 'failed' ? 'Could not load. Please refresh the page.'
+                              : '-- No subjects found in this class --')}
                         </option>
                         {filteredSubjects.map(sub => (
                           <option key={sub._id} value={sub._id}>{sub.name} ({sub.count} Questions)</option>
@@ -900,6 +908,8 @@ export default function ExamBuilder() {
                       </select>
                     </div>
                   </div>
+
+                  <p className="text-xs text-gray-500">Shows questions from your question banks and from earlier exams. A question used in many exams is listed once.</p>
 
                   {/* Accordion List View */}
                   <div className="mt-4">
@@ -920,6 +930,7 @@ export default function ExamBuilder() {
                         }}
                       >
                         <option value="">-- All Classes --</option>
+                        {hasBothClasses(questionClasses) && <option value={BOTH_CLASSES}>Class 11 + 12 (both)</option>}
                         {questionClasses.map(cls => (
                           <option key={cls._id} value={cls._id}>{cls.name}</option>
                         ))}
@@ -968,6 +979,7 @@ export default function ExamBuilder() {
                         }}
                       >
                         <option value="">-- All Classes --</option>
+                        {hasBothClasses(questionClasses) && <option value={BOTH_CLASSES}>Class 11 + 12 (both)</option>}
                         {questionClasses.map(cls => (
                           <option key={cls._id} value={cls._id}>{cls.name}</option>
                         ))}

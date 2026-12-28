@@ -75,14 +75,22 @@ exports.getDashboardData = async (reqUser) => {
     const ExamModel = require('../exams/exam.model');
     const liveExams = { institute: instituteId, status: { $ne: 'ARCHIVED' } };
     const totalExams = await ExamModel.countDocuments(liveExams);
-    const conductedExams = await ExamModel.countDocuments({
-      ...liveExams, status: { $in: ['PUBLISHED', 'COMPLETED'] }, 'settings.startTime': { $lte: new Date() },
-    });
+    // Conducted = at least one student submitted it, counted the same way as
+    // the batch analysis page (all batches), so both pages show one number.
+    const ExamSubmissionModel = require('../exams/exam-submission.model');
+    const activeStudentIds = await UserModel.find({ instituteId, role: ROLES.STUDENT, isActive: true }).distinct('_id');
+    const conductedExams = (await ExamSubmissionModel.distinct('exam', {
+      student: { $in: activeStudentIds }, status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
+    })).length;
     
     // Live Classes Today
     const ClassScheduleModel = require('../classes-schedule/classes-schedule.model');
     const today = new Date().getDay();
     const activeClassesToday = await ClassScheduleModel.countDocuments({ instituteId, dayOfWeek: today, isActive: true });
+    const LiveClassModel = require('../live-classes/live-classes.model');
+    const { isStaleLiveClass } = require('../live-classes/stale-live-class');
+    const liveNowClasses = (await LiveClassModel.find({ instituteId, status: 'ONGOING' }).populate('classScheduleId', 'startTime endTime'))
+      .filter((lc) => !isStaleLiveClass(lc)).length;
     
     // Recent Activity (Mocked real data using last few users and exams)
     const recentActivity = [];
@@ -147,7 +155,7 @@ exports.getDashboardData = async (reqUser) => {
     }));
 
     return {
-      overview: { totalStudents, totalTeachers, activeClassesToday, totalExams, conductedExams },
+      overview: { totalStudents, totalTeachers, activeClassesToday, liveNowClasses, totalExams, conductedExams },
       recentActivity: recentActivity.slice(0, 5), // Only take top 5
       batchPerformance,
       pendingTasks: []
