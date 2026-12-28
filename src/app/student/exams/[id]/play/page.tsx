@@ -23,6 +23,8 @@ export default function ExamPlayer() {
   const [violations, setViolations] = useState({ tabSwitches: 0, fullScreenExits: 0 });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Set at once on submit: leaving full screen then is ours, not a warning.
+  const submittingRef = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const [currentQIdx, setCurrentQIdx] = useState(0);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -107,10 +109,12 @@ export default function ExamPlayer() {
 
   const handleAutoSubmit = useCallback(async (reason = 'time') => {
     if (submitting) return;
+    submittingRef.current = true;
     setSubmitting(true);
     clearInterval(timerRef.current);
     clearInterval(snapshotIntervalRef.current);
-    
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+
     try {
       await studentAPI.submitExam(id, { isAutoSubmit: true, violations });
       setSubmitted(true);
@@ -118,10 +122,13 @@ export default function ExamPlayer() {
         ? 'Exam submitted after too many warnings. (Warnings poori ho gayi, test submit ho gaya.)'
         : 'Time is up! Exam auto-submitted. (Time khatam, test apne aap submit ho gaya.)');
       cleanupSecurity();
-      router.push('/student/exams');
+      // Straight to the result; Back must not reopen the finished test.
+      router.replace(`/student/exams/${id}/analysis`);
     } catch (e) {
       toast.error('Failed to submit exam');
+      submittingRef.current = false;
       setSubmitting(false);
+      if (document.documentElement.requestFullscreen) setIsFullscreen(Boolean(document.fullscreenElement));
     }
   }, [id, violations, submitting, router]);
 
@@ -136,8 +143,8 @@ export default function ExamPlayer() {
         if (!active) return;
         const info = res.data.data;
         if (['SUBMITTED', 'AUTO_SUBMITTED', 'EVALUATED'].includes(info.submissionStatus)) {
-          toast.error('You have already submitted this test.');
-          router.push('/student/exams');
+          toast('You have already submitted this test. Here is your result.');
+          router.replace(`/student/exams/${id}/analysis`);
           return;
         }
         setStartInfo(info);
@@ -250,6 +257,7 @@ export default function ExamPlayer() {
     if (!examState || submitting || !examState.security.requireFullScreen) return;
 
     const handleFullscreenChange = () => {
+      if (submittingRef.current) return;
       if (!document.fullscreenElement) {
         setIsFullscreen(false);
         const newViolations = { ...violations, fullScreenExits: violations.fullScreenExits + 1 };
@@ -491,6 +499,7 @@ export default function ExamPlayer() {
   const confirmSubmit = async () => {
     setShowSubmitModal(false);
     if (submitting) return;
+    submittingRef.current = true;
     setSubmitting(true);
     if (document.fullscreenElement) document.exitFullscreen().catch(e => {});
     clearInterval(timerRef.current);
@@ -501,10 +510,13 @@ export default function ExamPlayer() {
       setSubmitted(true);
       toast.success('Exam submitted successfully!');
       cleanupSecurity();
-      router.push('/student/exams');
+      // Straight to the result; Back must not reopen the finished test.
+      router.replace(`/student/exams/${id}/analysis`);
     } catch (e) {
       toast.error('Failed to submit exam');
+      submittingRef.current = false;
       setSubmitting(false);
+      if (document.documentElement.requestFullscreen) setIsFullscreen(Boolean(document.fullscreenElement));
     }
   };
 
