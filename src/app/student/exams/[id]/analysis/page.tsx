@@ -23,6 +23,7 @@ import {
   Clock
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/index.jsx';
+import { ReportQuestion } from '@/components/exams/ReportQuestion';
 import { Card } from '@/components/ui/index.jsx';
 import { Button } from '@/components/ui/Button.jsx';
 import { studentAPI } from '@/api/index.js';
@@ -37,6 +38,7 @@ export default function ExamAnalysis() {
   const [resultsAt, setResultsAt] = useState<string | null>(null);
   const [activeSubject, setActiveSubject] = useState('');
   const [generatingDPP, setGeneratingDPP] = useState(false);
+  const [reportedIds, setReportedIds] = useState<Set<string>>(new Set());
   const [remedialDpps, setRemedialDpps] = useState([]);
   const [expandedSubject, setExpandedSubject] = useState(null);
   
@@ -104,6 +106,9 @@ export default function ExamAnalysis() {
   const fetchAnalysis = async () => {
     try {
       setLoading(true);
+      studentAPI.getMyQuestionReports(id)
+        .then((res: any) => setReportedIds(new Set(res.data?.data || [])))
+        .catch(() => {}); // the button then shows; reporting again only updates the report
       const [analysisRes, dppsRes] = await Promise.all([
         studentAPI.getExamAnalysis(id),
         studentAPI.getRemedialDpps(id).catch(() => ({ data: { data: [] } }))
@@ -1162,6 +1167,18 @@ export default function ExamAnalysis() {
                       Complete Step-by-Step Solution & Explanation
                     </div>
                     <div className="text-gray-700 text-sm leading-relaxed prose max-w-none bg-white/70 p-4 rounded-lg border border-primary-100/50" dangerouslySetInnerHTML={{ __html: q.explanation }} />
+                  </div>
+                )}
+
+                {viewMode === 'solutions' && (
+                  <div className="mt-3 sm:ml-11">
+                    <ReportQuestion
+                      examId={String(id)}
+                      questionId={String(q._id)}
+                      label={`${activeSubject} Q ${index + 1}`}
+                      reported={reportedIds.has(String(q._id))}
+                      onReported={(qId) => setReportedIds((ids) => new Set(ids).add(qId))}
+                    />
                   </div>
                 )}
               </div>
