@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { FileCheck, Plus, FileText, Calendar, Edit, Link, Archive, ArchiveRestore, Trash2, Send } from 'lucide-react';
+import { FileCheck, Plus, FileText, Calendar, Edit, Link, Archive, ArchiveRestore, Trash2, Send, Flag } from 'lucide-react';
 import { PageHeader } from '@/components/layout/index.jsx';
 import { Card, StatCard } from '@/components/ui/index.jsx';
 import { DataTable } from '@/components/tables/DataTable.jsx';
@@ -22,6 +22,7 @@ export default function ExamsAndResults() {
   const [data, setData] = useState([]);
   // Archived exams are hidden from the default list but can still be viewed.
   const [view, setView] = useState<'active' | 'archived'>('active');
+  const [reportedCount, setReportedCount] = useState(0);
   const [confirm, setConfirm] = useState<{ type: 'archive' | 'unarchive' | 'delete'; row: any } | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
@@ -39,6 +40,9 @@ export default function ExamsAndResults() {
 
   useEffect(() => {
     fetchExams();
+    adminAPI.getQuestionReports()
+      .then((res: any) => setReportedCount((res.data?.data || []).length))
+      .catch(() => {});
   }, []);
 
   const archivedCount = data.filter((e: any) => e.status === 'ARCHIVED').length;
@@ -162,7 +166,12 @@ export default function ExamsAndResults() {
         title="Exams & Results"
         subtitle="Manage examinations and publish results"
         breadcrumbs={['Home', 'Exams']}
-        actions={<Button variant="gradient" icon={Plus} onClick={() => router.push('/admin/exams/create')}>Create Exam</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" icon={Flag} onClick={() => router.push('/admin/exams/reports')}>Reported questions{reportedCount ? ` (${reportedCount})` : ''}</Button>
+            <Button variant="gradient" icon={Plus} onClick={() => router.push('/admin/exams/create')}>Create Exam</Button>
+          </div>
+        }
       />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -106,6 +106,8 @@ export const adminAPI = {
 
   // Exams
   getExams: () => axiosInstance.get('/exams'),
+  getQuestionReports: (status = 'OPEN') => axiosInstance.get('/exams/question-reports', { params: { status } }),
+  setQuestionReportStatus: (questionId, status) => axiosInstance.patch(`/exams/question-reports/${questionId}`, { status }),
   getExamWarnings: () => axiosInstance.get('/exams/warnings'),
   getExamById: (id) => axiosInstance.get(`/exams/${id}`),
   createExam: (data) => axiosInstance.post('/exams', data),

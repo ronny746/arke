@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const ExamController = require('./exam.controller');
+const QuestionReports = require('./question-report.controller');
 const authMiddleware = require('../../middlewares/auth.middleware');
 const { requireRole } = require('../../middlewares/rbac.middleware');
 const { ROLES } = require('../../config/constants');
@@ -46,6 +47,12 @@ router.delete(
   requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
   ExamController.deleteExam
 );
+
+// Questions students reported ("Report this question")
+router.get('/question-reports', requireRole([ROLES.ADMIN]), QuestionReports.listReports);
+router.patch('/question-reports/:questionId', requireRole([ROLES.ADMIN]), QuestionReports.setReportStatus);
+router.get('/:id/my-question-reports', requireRole([ROLES.STUDENT]), QuestionReports.getMyReports);
+router.post('/:id/questions/:questionId/report', requireRole([ROLES.STUDENT]), QuestionReports.reportQuestion);
 
 // Published exams with no questions, broken questions or no batch
 router.get(

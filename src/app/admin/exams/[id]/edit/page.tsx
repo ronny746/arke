@@ -109,6 +109,19 @@ export default function ExamBuilder() {
     setEditQuestionState(JSON.parse(JSON.stringify(questions[idx]))); // deep copy
   };
 
+  // "Edit question" on the reported questions page lands here with
+  // ?question=<id>: open that question once the exam is loaded.
+  const [openedFromLink, setOpenedFromLink] = useState(false);
+  useEffect(() => {
+    if (openedFromLink || !questions.length) return;
+    setOpenedFromLink(true);
+    const wanted = new URLSearchParams(window.location.search).get('question');
+    const idx = wanted ? questions.findIndex((q) => String(q._id) === wanted) : -1;
+    if (idx < 0) return;
+    startEdit(idx);
+    setTimeout(() => document.getElementById(`exam-question-${idx}`)?.scrollIntoView({ block: 'start' }), 300);
+  }, [questions, openedFromLink]);
+
   // Ids of the questions already saved on this exam: editing one of them
   // saves just that question (PUT), keeping its id and option ids.
   const [savedQuestionIds, setSavedQuestionIds] = useState<Set<string>>(new Set());
@@ -1267,7 +1280,7 @@ export default function ExamBuilder() {
                         {subjectQuestions.map((q) => {
                           const idx = q.originalIdx;
                           return (
-                            <div key={idx} className="py-6 border-b border-gray-200 last:border-0 space-y-4 group">
+                            <div key={idx} id={`exam-question-${idx}`} className="py-6 border-b border-gray-200 last:border-0 space-y-4 group">
                               {editingIndex === idx ? (
                                 <div className="space-y-4">
                                   <p className="font-bold text-gray-700">Editing Q{idx + 1}</p>
