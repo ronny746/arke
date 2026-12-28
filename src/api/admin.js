@@ -106,6 +106,7 @@ export const adminAPI = {
 
   // Exams
   getExams: () => axiosInstance.get('/exams'),
+  getExamWarnings: () => axiosInstance.get('/exams/warnings'),
   getExamById: (id) => axiosInstance.get(`/exams/${id}`),
   createExam: (data) => axiosInstance.post('/exams', data),
   updateExam: (id, data) => axiosInstance.put(`/exams/${id}`, data),

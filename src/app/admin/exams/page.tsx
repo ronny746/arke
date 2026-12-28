@@ -8,6 +8,7 @@ import { DataTable } from '@/components/tables/DataTable.jsx';
 import { Button } from '@/components/ui/Button.jsx';
 import { adminAPI } from '@/api/index.js';
 import toast from 'react-hot-toast';
+import { ExamWarnings } from '@/components/exams/ExamWarnings';
 import { ConfirmModal } from '@/components/modals/index.jsx';
 
 import { useRouter } from 'next/navigation';
@@ -168,6 +169,8 @@ export default function ExamsAndResults() {
         <StatCard title="Upcoming Exams" value={String(upcomingCount)} icon={FileCheck} color="primary" />
         <StatCard title="Results Published" value={String(resultsCount)} icon={FileText} color="success" />
       </div>
+
+      <ExamWarnings reloadKey={data} />
 
       <Card className="p-5">
         <div className="flex gap-2 mb-4" role="tablist" aria-label="Exam list">
