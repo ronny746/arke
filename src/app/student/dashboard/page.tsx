@@ -638,7 +638,7 @@ export default function StudentDashboard() {
                   <div className="px-6 py-3.5 flex items-center justify-between border-t border-gray-100 bg-gray-50/80">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Course Fee</span>
                     <div className="flex items-center gap-2">
-                      {plan.actualFee && (
+                      {plan.actualFee > (plan.fee || 0) && (
                         <span className="text-xs font-bold line-through text-gray-400">₹{plan.actualFee?.toLocaleString()}</span>
                       )}
                       <span className="text-xl font-black text-[#0B132B]">₹{plan.fee?.toLocaleString() || 'Free'}</span>

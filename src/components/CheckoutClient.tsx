@@ -267,7 +267,8 @@ export default function CheckoutClient() {
 
   const originalFee = isInstallmentPlan
     ? (feePlan.totalCoursePrice || course?.fee)
-    : (course?.actualFee || (course?.fee ? Math.round(course.fee * 1.25) : 0));
+    // Only a real earlier price set by the admin; never a made-up one.
+    : (course?.actualFee || course?.fee || 0);
 
   const discountPercent = !isInstallmentPlan && originalFee > (course?.fee || 0)
     ? Math.round(((originalFee - course.fee) / originalFee) * 100)

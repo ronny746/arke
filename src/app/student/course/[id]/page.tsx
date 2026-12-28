@@ -1269,7 +1269,7 @@ export default function StudentCourseDetailPage() {
                   </div>
 
                   <div className="flex items-baseline gap-2.5 mt-1">
-                    {course.actualFee && (
+                    {course.actualFee > (course.fee || 0) && (
                       <span className="text-xl sm:text-2xl font-bold text-gray-400 line-through">
                         ₹{course.actualFee.toLocaleString()}
                       </span>
