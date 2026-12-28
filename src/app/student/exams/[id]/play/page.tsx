@@ -72,6 +72,15 @@ export default function ExamPlayer() {
   const streamRef = useRef(null);
   
   const timerRef = useRef(null);
+  // When the time ends, by this device's clock. The seconds left are always
+  // worked out from it, so a sleeping tab or a failed submit cannot stop time.
+  const endsAtRef = useRef(0);
+  // Why the test must be handed in now ('time' or 'violations'). Once set, it
+  // is sent again and again until the server has it.
+  const [mustSubmit, setMustSubmit] = useState<'time' | 'violations' | null>(null);
+  const mustSubmitRef = useRef<'time' | 'violations' | null>(null);
+  const nextTryAtRef = useRef(0);
+  const [sendFailed, setSendFailed] = useState(false);
   const snapshotIntervalRef = useRef(null);
   const questionOpenedAtRef = useRef(Date.now());
 
@@ -107,30 +116,54 @@ export default function ExamPlayer() {
     }, 'image/jpeg', 0.5);
   };
 
-  const handleAutoSubmit = useCallback(async (reason = 'time') => {
-    if (submitting) return;
-    submittingRef.current = true;
-    setSubmitting(true);
+  // Sends the test in. True once the server has it, also when an earlier try
+  // arrived but its answer got lost on the way back.
+  const sendSubmit = async (isAutoSubmit: boolean) => {
+    const within = (promise, ms) => Promise.race([
+      promise,
+      new Promise((_, reject) => { setTimeout(() => reject(new Error('timeout')), ms); }),
+    ]);
+    try {
+      await within(studentAPI.submitExam(id, { isAutoSubmit, violations }), 30000);
+      return true;
+    } catch {
+      try {
+        const res: any = await within(studentAPI.getExamRules(id), 10000);
+        return ['SUBMITTED', 'AUTO_SUBMITTED', 'EVALUATED'].includes(res.data.data.submissionStatus);
+      } catch {
+        return false;
+      }
+    }
+  };
+
+  const finishExam = (message: string) => {
     clearInterval(timerRef.current);
     clearInterval(snapshotIntervalRef.current);
+    setSubmitted(true);
+    toast.success(message);
+    cleanupSecurity();
+    // Straight to the result; Back must not reopen the finished test.
+    router.replace(`/student/exams/${id}/analysis`);
+  };
+
+  const handleAutoSubmit = useCallback(async (reason: 'time' | 'violations' = 'time') => {
+    mustSubmitRef.current = mustSubmitRef.current || reason;
+    setMustSubmit(mustSubmitRef.current);
+    if (submittingRef.current) return; // the clock tries again if this one fails
+    submittingRef.current = true;
+    setSubmitting(true);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 
-    try {
-      await studentAPI.submitExam(id, { isAutoSubmit: true, violations });
-      setSubmitted(true);
-      toast.success(reason === 'violations'
+    if (await sendSubmit(true)) {
+      finishExam(mustSubmitRef.current === 'violations'
         ? 'Exam submitted after too many warnings. (Warnings poori ho gayi, test submit ho gaya.)'
         : 'Time is up! Exam auto-submitted. (Time khatam, test apne aap submit ho gaya.)');
-      cleanupSecurity();
-      // Straight to the result; Back must not reopen the finished test.
-      router.replace(`/student/exams/${id}/analysis`);
-    } catch (e) {
-      toast.error('Failed to submit exam');
-      submittingRef.current = false;
-      setSubmitting(false);
-      if (document.documentElement.requestFullscreen) setIsFullscreen(Boolean(document.fullscreenElement));
+      return;
     }
-  }, [id, violations, submitting, router]);
+    setSendFailed(true);
+    nextTryAtRef.current = Date.now() + 5000;
+    submittingRef.current = false;
+  }, [id, violations, router]);
 
   const autoSubmitRef = useRef(handleAutoSubmit);
   useEffect(() => { autoSubmitRef.current = handleAutoSubmit; }, [handleAutoSubmit]);
@@ -194,6 +227,7 @@ export default function ExamPlayer() {
         remaining = Math.max(0, Math.floor((durationMs - (Date.now() - start)) / 1000));
       }
       setTimeLeft(remaining);
+      endsAtRef.current = Date.now() + remaining * 1000;
 
       if (sub.violations) {
         setViolations({
@@ -211,14 +245,11 @@ export default function ExamPlayer() {
 
       clearInterval(timerRef.current);
       timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) {
-            clearInterval(timerRef.current);
-            autoSubmitRef.current();
-            return 0;
-          }
-          return prev - 1;
-        });
+        const left = Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000));
+        setTimeLeft(left);
+        if ((left === 0 || mustSubmitRef.current) && !submittingRef.current && Date.now() >= nextTryAtRef.current) {
+          autoSubmitRef.current(mustSubmitRef.current || 'time');
+        }
       }, 1000);
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Failed to load exam');
@@ -498,26 +529,21 @@ export default function ExamPlayer() {
 
   const confirmSubmit = async () => {
     setShowSubmitModal(false);
-    if (submitting) return;
+    if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
     if (document.fullscreenElement) document.exitFullscreen().catch(e => {});
-    clearInterval(timerRef.current);
-    clearInterval(snapshotIntervalRef.current);
-    
-    try {
-      await studentAPI.submitExam(id, { isAutoSubmit: false, violations });
-      setSubmitted(true);
-      toast.success('Exam submitted successfully!');
-      cleanupSecurity();
-      // Straight to the result; Back must not reopen the finished test.
-      router.replace(`/student/exams/${id}/analysis`);
-    } catch (e) {
-      toast.error('Failed to submit exam');
-      submittingRef.current = false;
-      setSubmitting(false);
-      if (document.documentElement.requestFullscreen) setIsFullscreen(Boolean(document.fullscreenElement));
+
+    if (await sendSubmit(false)) {
+      finishExam('Exam submitted successfully!');
+      return;
     }
+    submittingRef.current = false;
+    // Time ran out meanwhile: the clock keeps sending it from here.
+    if (mustSubmitRef.current || Date.now() >= endsAtRef.current) return;
+    setSubmitting(false);
+    toast.error('Test not submitted. Check your internet and press Submit again. Your saved answers are safe.', { duration: 8000 });
+    if (document.documentElement.requestFullscreen) setIsFullscreen(Boolean(document.fullscreenElement));
   };
 
   if (loading) {
@@ -546,6 +572,23 @@ export default function ExamPlayer() {
           {starting ? 'Starting...' : `${fullScreen ? 'Enter Full Screen to ' : ''}${startInfo?.started ? 'Resume' : 'Start'}${fullScreen ? '' : ' Test'}`}
         </Button>
         <button type="button" className="text-sm text-gray-400 underline" onClick={() => router.push('/student/exams')}>Go back</button>
+      </div>
+    );
+  }
+
+  if (mustSubmit) {
+    return (
+      <div className="flex flex-col justify-center items-center min-h-screen bg-gray-900 text-white p-6 text-center space-y-5" role="status">
+        <Clock className="w-16 h-16 text-warning-500" aria-hidden="true" />
+        <h1 className="text-2xl sm:text-3xl font-bold">{mustSubmit === 'time' ? 'Time is up' : 'Too many warnings'}</h1>
+        {sendFailed ? (
+          <p className="text-gray-300 max-w-md">
+            Your test could not be sent yet. Check your internet and keep this page open: it tries again every few seconds. Your saved answers are safe.
+            <span className="mt-3 block text-sm text-gray-400">Internet check karo aur ye page band mat karo. Test apne aap submit ho jayega.</span>
+          </p>
+        ) : (
+          <p className="text-gray-300 max-w-md">Submitting your test...</p>
+        )}
       </div>
     );
   }
