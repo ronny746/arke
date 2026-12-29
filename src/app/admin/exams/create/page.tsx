@@ -490,8 +490,15 @@ export default function ExamBuilder() {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('bankType', 'SUBJECT_WISE');
-    formData.append('classId', selectedClassId);
-    formData.append('subjectId', selectedSubject);
+    const both = selectedClassId === BOTH_CLASSES;
+    if (both) {
+      // The server puts each question in Class 11 or 12 by its chapter.
+      formData.append('bothClasses', 'true');
+      formData.append('subjectName', availableSubjectsForUpload.find(s => s._id === selectedSubject)?.name || '');
+    } else {
+      formData.append('classId', selectedClassId);
+      formData.append('subjectId', selectedSubject);
+    }
 
     const selectedClassObj = questionClasses.find(c => c._id === selectedClassId);
     const selectedSubjectObj = filteredSubjects.find(s => s._id === selectedSubject) || allCategories.find(c => c._id === selectedSubject);
@@ -515,7 +522,7 @@ export default function ExamBuilder() {
           return;
         }
 
-        const enriched = parsedQs.map(q => ({
+        const enriched = both ? parsedQs : parsedQs.map(q => ({
           ...q,
           subject: selectedSubject,
           subjectName: selectedSubjectObj?.name || 'General',
@@ -524,7 +531,12 @@ export default function ExamBuilder() {
         }));
 
         setQuestions(prev => [...prev, ...enriched]);
-        toast.success(`Successfully parsed and added ${parsedQs.length} questions to exam!`, { id: 'examWordUpload' });
+        const placement = res.data?.placement;
+        const perClass = placement ? ` ${Object.entries(placement.counts).map(([name, n]) => `${name}: ${n}`).join(', ')}.` : '';
+        toast.success(`Successfully parsed and added ${parsedQs.length} questions to exam!${perClass}`, { id: 'examWordUpload' });
+        if (placement?.unsureChapters?.length) {
+          toast.error(`Chapter not found in Class 11 or 12, so saved under Class 11: ${placement.unsureChapters.join(', ')}. To choose the class, write [CLASS: Class 12] in the file above those questions.`, { duration: 15000 });
+        }
       } finally {
         clearInterval(progressInterval);
         setParsingProgress(100);
@@ -547,7 +559,7 @@ export default function ExamBuilder() {
     || inClasses(allCategories.find(c => c._id === sub._id), pickedClasses));
   const filteredSubjects = selectedClassId === BOTH_CLASSES ? mergeSubjects(subjectsInClass) : subjectsInClass;
 
-  const uploadSubjects = allCategories.filter(cat => {
+  const uploadSubjects = selectedClassId === BOTH_CLASSES ? mergeSubjects(allCategories.filter(cat => inClasses(cat, pickedClasses))) : allCategories.filter(cat => {
     if (!selectedClassId) return false;
     const catClassId = typeof cat.class === 'object' ? cat.class?._id : cat.class;
     if (catClassId === selectedClassId) return true;
@@ -860,14 +872,7 @@ export default function ExamBuilder() {
                       ? 'bg-white shadow text-primary-600'
                       : 'text-gray-500 hover:text-gray-700'
                   }`}
-                  onClick={() => {
-                    // An uploaded file is saved under one class.
-                    if (selectedClassId === BOTH_CLASSES) {
-                      setSelectedClassId('');
-                      setSelectedSubject('');
-                    }
-                    setQuestionSourceTab('UPLOAD_DOCX');
-                  }}
+                  onClick={() => setQuestionSourceTab('UPLOAD_DOCX')}
                 >
                   <FileUp className="w-4 h-4" />
                   Upload Word (.docx)
@@ -1041,6 +1046,7 @@ export default function ExamBuilder() {
                         }}
                       >
                         <option value="">-- Choose a Class --</option>
+                        {hasBothClasses(questionClasses) && <option value={BOTH_CLASSES}>Class 11 + 12 (both)</option>}
                         {questionClasses.map(cls => (
                           <option key={cls._id} value={cls._id}>{cls.name}</option>
                         ))}
@@ -1066,6 +1072,10 @@ export default function ExamBuilder() {
                       </select>
                     </div>
                   </div>
+
+                  {selectedClassId === BOTH_CLASSES && (
+                    <p className="text-sm text-gray-600">Each question is saved under Class 11 or Class 12 by its chapter name. If the file says [CLASS: Class 11] or [CLASS: Class 12], that is used.</p>
+                  )}
 
                   {/* Dropzone Box */}
                   <div className="border-2 border-dashed border-gray-300 rounded-2xl p-8 flex flex-col items-center justify-center text-center hover:border-primary-400 transition-colors bg-white">
