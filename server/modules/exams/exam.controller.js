@@ -8,6 +8,7 @@ const { gradeAnswer, findStudentAnswer, answerHasValue } = require('./answer-gra
 const { loadPaper } = require('./paper-as-taken');
 const { snapshotEntry, snapshotMap, isStaleAttempt, gradeForReview, storedTotals } = require('./grading-snapshot');
 const { computeExpectedPercentile, resolveLevel, resolveConfig, isNeetPaper } = require('./jee-percentile');
+const { expectedNeet, resolveNeetConfig, resolveNeetLevel } = require('./neet-percentile');
 const { weakestChapters, resultSummary, missingChapterIds } = require('./result-summary');
 const { secondsLeftFor } = require('./attempt-time');
 const { checkQuestions } = require('./question-check');
@@ -309,9 +310,35 @@ const expectedPercentileForResult = async (submission, exam, score, totalMarks) 
 };
 exports._expectedPercentileForResult = expectedPercentileForResult;
 
+// --- Expected NEET percentile and rank (neet-percentile.js) ---
+const getNeetPercentileConfig = async (instituteId) => {
+  const SystemConfig = require('../system-config/system-config.model');
+  const cfg = instituteId
+    ? await SystemConfig.findOne({ instituteId }).select('neetPercentileConfig').lean()
+    : null;
+  return resolveNeetConfig(cfg?.neetPercentileConfig);
+};
+
+// Same rule as JEE: the saved value wins, attempts from before this feature
+// are worked out when the result is opened. JEE papers get null.
+const expectedNeetForResult = async (submission, exam, score, totalMarks) => {
+  if (!(await isNeetExam(exam))) return { expectedNeetPercentile: null, expectedNeetRank: null, expectedNeetLevel: null };
+  if (typeof submission?.expectedNeetPercentile === 'number' && typeof submission?.expectedNeetRank === 'number') {
+    return {
+      expectedNeetPercentile: submission.expectedNeetPercentile,
+      expectedNeetRank: submission.expectedNeetRank,
+      expectedNeetLevel: submission.expectedNeetLevel ?? resolveNeetLevel(exam),
+    };
+  }
+  const level = resolveNeetLevel(exam);
+  const out = expectedNeet({ score, totalMarks, level, config: await getNeetPercentileConfig(exam?.institute) });
+  return { expectedNeetPercentile: out?.percentile ?? null, expectedNeetRank: out?.rank ?? null, expectedNeetLevel: level };
+};
+exports._expectedNeetForResult = expectedNeetForResult;
+
 // "Result in one screen": headline numbers + 3 weakest chapters, and the
 // low-data image rewrite, added to every analysis response.
-const resultExtras = async (req, submission, examDoc, analysis, jee) => {
+const resultExtras = async (req, submission, examDoc, analysis, jee, neet) => {
   const ids = missingChapterIds(analysis.detailedQuestions);
   const chapterNames = new Map();
   if (ids.length) {
@@ -331,6 +358,10 @@ const resultExtras = async (req, submission, examDoc, analysis, jee) => {
     durationMinutes: examDoc?.settings?.durationMinutes,
     expectedJeePercentile: jee.expectedJeePercentile,
   });
+  if (neet.expectedNeetPercentile !== null) {
+    summary.expectedNeetPercentile = neet.expectedNeetPercentile;
+    summary.expectedNeetRank = neet.expectedNeetRank;
+  }
   if (analysis.storedResult) {
     const attempted = analysis.totalCorrect + analysis.totalWrong;
     summary.correct = analysis.totalCorrect;
@@ -371,7 +402,8 @@ exports.createExam = async (req, res) => {
     
     const exam = new Exam({
       title,
-      jeeLevel: parseJeeLevel(jeeLevel) ?? resolveLevel({ title }),
+      jeeLevel: parseJeeLevel(jeeLevel)
+        ?? (await isNeetExam({ title, assignedBatches }) ? resolveNeetLevel({ title }) : resolveLevel({ title })),
       description,
       examType,
       assignedBatches,
@@ -971,7 +1003,8 @@ exports.getParentExamAnalysis = async (req, res) => {
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
-    const extras = await resultExtras(req, submission, examDoc, analysis, jee);
+    const neet = await expectedNeetForResult(submission, examDoc, analysis.score, analysis.totalMarks);
+    const extras = await resultExtras(req, submission, examDoc, analysis, jee, neet);
 
     res.status(200).json({
       success: true,
@@ -993,6 +1026,7 @@ exports.getParentExamAnalysis = async (req, res) => {
         timingStats: analysis.timingStats,
         expectedJeePercentile: jee.expectedJeePercentile,
         jeeLevel: jee.jeeLevel,
+        ...neet,
         summary: extras.summary,
         weakChapters: extras.weakChapters,
       }
@@ -1031,7 +1065,8 @@ exports.getExamAnalysis = async (req, res) => {
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
-    const extras = await resultExtras(req, submission, examDoc, analysis, jee);
+    const neet = await expectedNeetForResult(submission, examDoc, analysis.score, analysis.totalMarks);
+    const extras = await resultExtras(req, submission, examDoc, analysis, jee, neet);
 
     res.status(200).json({
       success: true,
@@ -1054,6 +1089,7 @@ exports.getExamAnalysis = async (req, res) => {
         timingStats: analysis.timingStats,
         expectedJeePercentile: jee.expectedJeePercentile,
         jeeLevel: jee.jeeLevel,
+        ...neet,
         summary: extras.summary,
         weakChapters: extras.weakChapters,
       }
@@ -1086,7 +1122,8 @@ exports.getAdminExamAnalysis = async (req, res) => {
 
     const analysis = calculateAnalysisData(submission, questions, await getQuestionAverageTimes(examId));
     const jee = await expectedPercentileForResult(submission, examDoc, analysis.score, analysis.totalMarks);
-    const extras = await resultExtras(req, submission, examDoc, analysis, jee);
+    const neet = await expectedNeetForResult(submission, examDoc, analysis.score, analysis.totalMarks);
+    const extras = await resultExtras(req, submission, examDoc, analysis, jee, neet);
 
     res.status(200).json({
       success: true,
@@ -1110,6 +1147,7 @@ exports.getAdminExamAnalysis = async (req, res) => {
         timingStats: analysis.timingStats,
         expectedJeePercentile: jee.expectedJeePercentile,
         jeeLevel: jee.jeeLevel,
+        ...neet,
         summary: extras.summary,
         weakChapters: extras.weakChapters,
       }
@@ -1533,11 +1571,19 @@ exports.submitExam = async (req, res) => {
     // Expected JEE Main percentile: worked out here, on the server, and saved
     // with the attempt so the app and website always show the same number.
     const examForJee = await Exam.findById(examId).select('title jeeLevel assignedBatches').lean();
-    const jee = await isNeetExam(examForJee) ? { level: resolveLevel(examForJee), percentile: null } : workOutExpectedPercentile(
+    const isNeet = await isNeetExam(examForJee);
+    const jee = isNeet ? { level: resolveLevel(examForJee), percentile: null } : workOutExpectedPercentile(
       examForJee, score, paperTotalMarks, await getJeePercentileConfig(req.user.instituteId),
     );
     submission.expectedJeePercentile = jee.percentile ?? undefined;
     submission.expectedJeeLevel = jee.level;
+    if (isNeet) {
+      const level = resolveNeetLevel(examForJee);
+      const neet = expectedNeet({ score, totalMarks: paperTotalMarks, level, config: await getNeetPercentileConfig(req.user.instituteId) });
+      submission.expectedNeetPercentile = neet?.percentile;
+      submission.expectedNeetRank = neet?.rank;
+      submission.expectedNeetLevel = level;
+    }
 
     if (req.body.violations) {
       submission.violations = mergeViolations(submission.violations, req.body.violations);
@@ -1567,7 +1613,16 @@ exports.submitExam = async (req, res) => {
       success: true,
       message: 'Exam submitted successfully',
       // The grading snapshot holds the answer key: not sent before results open.
-      data: (() => { const out = submission.toObject(); delete out.gradingSnapshot; return out; })()
+      data: (() => {
+        const out = submission.toObject();
+        delete out.gradingSnapshot;
+        if (resultsLockedUntil(examTiming)) {
+          delete out.expectedNeetPercentile;
+          delete out.expectedNeetRank;
+          delete out.expectedNeetLevel;
+        }
+        return out;
+      })()
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -1588,9 +1643,10 @@ exports.getQuestionCheck = async (req, res) => {
   }
 };
 
-// Work out every saved Expected JEE Main percentile of one paper again.
+// Work out every saved expected percentile of one paper again: JEE papers get
+// the JEE Main percentile, NEET papers the NEET percentile and rank.
 // Returns how many attempts were updated.
-const recalcExamPercentiles = async (exam, config) => {
+const recalcExamPercentiles = async (exam, config, neetConfig) => {
   const ExamSubmission = require('./exam-submission.model');
   const questions = await ExamQuestion.find({ exam: exam._id }).select('marks').lean();
   const totalMarks = questions.reduce((sum, q) => sum + (Number(q.marks ?? 4) || 0), 0);
@@ -1598,13 +1654,28 @@ const recalcExamPercentiles = async (exam, config) => {
   const submissions = await ExamSubmission.find({
     exam: exam._id,
     status: { $in: ['SUBMITTED', 'AUTO_SUBMITTED'] },
-  }).select('score').lean();
+  }).select('score gradingSnapshot.marks').lean();
 
   const isNeet = await isNeetExam(exam);
   const ops = submissions.map((sub) => {
-    const { level, percentile } = isNeet
-        ? { level: resolveLevel(exam), percentile: null }
-        : workOutExpectedPercentile(exam, sub.score, totalMarks, config);
+    if (isNeet) {
+      const level = resolveNeetLevel(exam);
+      // Full marks of the paper this student had, as on the result page: its
+      // questions may have been replaced since.
+      const taken = sub.gradingSnapshot || [];
+      const fullMarks = taken.length ? taken.reduce((sum, q) => sum + (Number(q.marks) || 0), 0) : totalMarks;
+      const neet = expectedNeet({ score: sub.score, totalMarks: fullMarks, level, config: neetConfig });
+      const levels = { expectedJeeLevel: resolveLevel(exam), expectedNeetLevel: level };
+      return {
+        updateOne: {
+          filter: { _id: sub._id },
+          update: neet
+            ? { $unset: { expectedJeePercentile: 1 }, $set: { ...levels, expectedNeetPercentile: neet.percentile, expectedNeetRank: neet.rank } }
+            : { $unset: { expectedJeePercentile: 1, expectedNeetPercentile: 1, expectedNeetRank: 1 }, $set: levels },
+        },
+      };
+    }
+    const { level, percentile } = workOutExpectedPercentile(exam, sub.score, totalMarks, config);
     return {
       updateOne: {
         filter: { _id: sub._id },
@@ -1625,11 +1696,12 @@ exports.recalculateJeePercentiles = async (req, res) => {
     const exam = await Exam.findOne({ _id: req.params.id, institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
     if (!exam) return res.status(404).json({ success: false, message: 'Exam not found' });
     const config = await getJeePercentileConfig(req.user.instituteId);
-    const updated = await recalcExamPercentiles(exam, config);
+    const isNeet = await isNeetExam(exam);
+    const updated = await recalcExamPercentiles(exam, config, isNeet ? await getNeetPercentileConfig(req.user.instituteId) : null);
     res.status(200).json({
       success: true,
-      message: 'Expected JEE Main percentiles recalculated',
-      data: { updated, jeeLevel: resolveLevel(exam) },
+      message: isNeet ? 'Expected NEET percentiles recalculated' : 'Expected JEE Main percentiles recalculated',
+      data: { updated, jeeLevel: isNeet ? resolveNeetLevel(exam) : resolveLevel(exam) },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -1643,14 +1715,38 @@ exports.recalculateAllJeePercentiles = async (req, res) => {
   try {
     const exams = await Exam.find({ institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
     const config = await getJeePercentileConfig(req.user.instituteId);
+    const neetConfig = await getNeetPercentileConfig(req.user.instituteId);
     let updated = 0;
     for (const exam of exams) {
-      updated += await recalcExamPercentiles(exam, config);
+      updated += await recalcExamPercentiles(exam, config, neetConfig);
     }
     res.status(200).json({
       success: true,
       message: 'Expected JEE Main percentiles recalculated for all tests',
       data: { exams: exams.length, updated },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// System Settings, NEET box "Re-run all": NEET papers only, so the saved JEE
+// percentiles stay as they are.
+exports.recalculateAllNeetPercentiles = async (req, res) => {
+  try {
+    const all = await Exam.find({ institute: req.user.instituteId }).select('title jeeLevel assignedBatches').lean();
+    const neetConfig = await getNeetPercentileConfig(req.user.instituteId);
+    let exams = 0;
+    let updated = 0;
+    for (const exam of all) {
+      if (!(await isNeetExam(exam))) continue;
+      exams += 1;
+      updated += await recalcExamPercentiles(exam, null, neetConfig);
+    }
+    res.status(200).json({
+      success: true,
+      message: 'Expected NEET percentiles recalculated for all NEET tests',
+      data: { exams, updated },
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

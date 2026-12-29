@@ -875,8 +875,29 @@ export default function ExamBuilder() {
 
           {isNeetExam ? (
             <div className="space-y-2">
-              <h3 className="text-lg font-semibold border-b pb-2">NEET test</h3>
-              <p className="text-sm text-gray-500">Students see their NEET marks, accuracy and chapter analysis. There is no JEE Main level or percentile, and no calculator.</p>
+              <h3 className="text-lg font-semibold border-b pb-2">Level vs NEET</h3>
+              <p className="text-sm text-gray-500">Used for the student&apos;s expected NEET percentile and rank. Check: would a student who scores 50% here also score about 50% in the real NEET? If yes, choose 3. NEET tests have no calculator.</p>
+              <select
+                aria-label="Level vs NEET"
+                className="w-full md:w-1/2 border-gray-300 rounded-lg shadow-sm focus:border-primary-500 focus:ring-primary-500 p-2.5 border text-sm bg-white"
+                value={examData.jeeLevel || ''}
+                onChange={(e) => setExamData({ ...examData, jeeLevel: e.target.value })}
+              >
+                <option value="">Auto (chapter tests 2, others 3)</option>
+                <option value="1">1 - Much easier than NEET</option>
+                <option value="2">2 - Easier (chapter tests)</option>
+                <option value="3">3 - Same as NEET (part tests, full tests)</option>
+                <option value="4">4 - Tougher</option>
+                <option value="5">5 - Much tougher</option>
+              </select>
+              {id && (
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Button type="button" variant="outline" disabled={recalculating} onClick={handleRecalculateJee}>
+                    {recalculating ? 'Recalculating...' : 'Re-run expected percentiles'}
+                  </Button>
+                  <span className="text-xs text-gray-500">Save the new level first, then re-run to update students&apos; saved percentiles and ranks.</span>
+                </div>
+              )}
             </div>
           ) : (
           <div className="space-y-2">

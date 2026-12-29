@@ -37,6 +37,7 @@ exports.updateConfig = async (reqUser, payload) => {
         gValues: { ...(current.gValues || {}), ...(payload.jeePercentileConfig.gValues || {}) }
       };
     }
+    if (payload.neetPercentileConfig) config.neetPercentileConfig = payload.neetPercentileConfig;
     if (Array.isArray(payload.releaseNotes)) {
       config.releaseNotes = normalizeReleaseNotes(payload.releaseNotes);
     }

@@ -75,6 +75,13 @@ router.post(
   ExamController.recalculateAllJeePercentiles
 );
 
+// The same for NEET papers only (System Settings, NEET box)
+router.post(
+  '/neet-percentile/recalculate-all',
+  requireRole([ROLES.SUPER_ADMIN, ROLES.ADMIN_ACADOPS]),
+  ExamController.recalculateAllNeetPercentiles
+);
+
 // Re-run Expected JEE Main percentiles after the paper level / table changed
 router.post(
   '/:id/recalculate-jee-percentile',

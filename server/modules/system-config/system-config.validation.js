@@ -1,4 +1,5 @@
 const Joi = require('joi');
+const { tableProblem } = require('../exams/neet-percentile');
 
 exports.updateConfigSchema = Joi.object({
   academicYear: Joi.string().optional(),
@@ -31,6 +32,16 @@ exports.updateConfigSchema = Joi.object({
       4: Joi.number().greater(0).max(5).optional(),
       5: Joi.number().greater(0).max(5).optional()
     }).optional()
+  }).optional(),
+  // Sent whole; a table that would give wrong results is refused.
+  neetPercentileConfig: Joi.object({
+    table: Joi.array().items(Joi.array().items(Joi.number()).length(2)).max(100).required()
+      .custom((table, helpers) => {
+        const problem = tableProblem(table);
+        return problem ? helpers.message(problem) : table;
+      }),
+    gValues: Joi.object(Object.fromEntries([1, 2, 3, 4, 5].map((l) => [l, Joi.number().greater(0).max(5).required()]))).required(),
+    candidates: Joi.number().integer().min(1).max(100000000).required()
   }).optional(),
   releaseNotes: Joi.array().items(Joi.object({
     version: Joi.string().trim().max(30).required(),
