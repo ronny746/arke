@@ -1,5 +1,6 @@
 const { pickableQuestionsPipeline, instituteExamIds } = require('./question-sources');
 const { checkQuestions } = require('./question-check');
+const { loadHomes, placeQuestion } = require('./both-classes-upload');
 const QuestionBank = require('./question-bank.model');
 const ExamService = require('./exam.service');
 const { QuestionClass, QuestionCategory, QuestionChapter, QuestionTopic } = require('./category.model');
@@ -27,6 +28,14 @@ exports.uploadDocx = async (req, res) => {
 
     const processedQuestions = [];
 
+    // "Class 11 + 12 (both)": each question goes to its own class.
+    const bothClasses = req.body.bothClasses === 'true';
+    const homes = bothClasses ? await loadHomes({ subjectName: req.body.subjectName, instituteId }) : [];
+    if (bothClasses && !homes.length) {
+      return res.status(400).json({ success: false, message: 'This subject was not found in Class 11 or Class 12' });
+    }
+    const placement = { counts: {}, unsureChapters: [] };
+
     for (const q of questionsRaw) {
       let subject = null;
       let chapter = null;
@@ -34,13 +43,20 @@ exports.uploadDocx = async (req, res) => {
       let questionClass = null;
       
       const clsName = q.className;
-      const sName = q.subjectName || fallbackSubjectName;
+      const sName = bothClasses ? homes[0].subject.name : (q.subjectName || fallbackSubjectName);
       const cName = q.chapterName || 'General';
       const tName = q.topicName || 'General';
 
       if (bankType !== 'FULL_PAPER' && bankType !== 'PART_PAPER') {
         // Find or Create Class if provided or in question
-        if (classId) {
+        if (bothClasses) {
+          const placed = placeQuestion({ className: clsName, chapterName: cName }, homes);
+          questionClass = placed.home.questionClass;
+          subject = placed.home.subject;
+          chapter = placed.chapter;
+          placement.counts[questionClass.name] = (placement.counts[questionClass.name] || 0) + 1;
+          if (placed.unsure && !placement.unsureChapters.includes(cName)) placement.unsureChapters.push(cName);
+        } else if (classId) {
           questionClass = await QuestionClass.findOne({ _id: classId, institute: instituteId });
         } else if (clsName) {
           questionClass = await QuestionClass.findOne({ name: clsName, institute: instituteId });
@@ -50,7 +66,9 @@ exports.uploadDocx = async (req, res) => {
         }
 
         // Find or Create Subject
-        if (subjectId) {
+        if (subject) {
+          // already placed above
+        } else if (subjectId) {
           subject = await QuestionCategory.findOne({ _id: subjectId, institute: instituteId });
           if (!subject) throw new Error("Provided Subject not found");
           if (!subject.class && questionClass) {
@@ -81,7 +99,7 @@ exports.uploadDocx = async (req, res) => {
         }
 
         // Find or create Chapter
-        chapter = await QuestionChapter.findOne({ name: cName, subject: subject._id });
+        if (!chapter) chapter = await QuestionChapter.findOne({ name: cName, subject: subject._id });
         if (!chapter) {
           chapter = await QuestionChapter.create({ name: cName, subject: subject._id, createdBy: userId });
         }
@@ -135,6 +153,7 @@ exports.uploadDocx = async (req, res) => {
       data: processedQuestions,
       docxUrl: docxUrl,
       questionCheck: checkQuestions(processedQuestions),
+      ...(bothClasses && { placement }),
     });
   } catch (error) {
     res.status(500).json({ success: false, message: 'Error parsing DOCX: ' + error.message });

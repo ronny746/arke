@@ -279,6 +279,9 @@ export default function ExamAnalysis() {
   // Worked out on the server (same number as the app). Full marks = 100.
   const expectedPct = typeof (data as any).expectedJeePercentile === 'number' ? (data as any).expectedJeePercentile as number : null;
   const expectedPctText = expectedPct === null ? '' : (expectedPct >= 100 ? '100' : expectedPct.toFixed(2));
+  // NEET papers get these instead (never both).
+  const neetPct = typeof (data as any).expectedNeetPercentile === 'number' ? (data as any).expectedNeetPercentile as number : null;
+  const neetRank = typeof (data as any).expectedNeetRank === 'number' ? (data as any).expectedNeetRank as number : null;
   const formatSeconds = (seconds: number) => {
     const value = Math.max(0, Math.round(Number(seconds) || 0));
     return value >= 60 ? `${Math.floor(value / 60)}m ${value % 60}s` : `${value}s`;
@@ -316,7 +319,7 @@ export default function ExamAnalysis() {
       />
 
       <div className="space-y-6">
-        <Card className="p-6 md:p-8 bg-gradient-to-r from-primary-600 to-primary-800 text-white flex flex-col md:flex-row items-center justify-between shadow-lg">
+        <Card className={`p-6 md:p-8 bg-gradient-to-r from-primary-600 to-primary-800 text-white flex flex-col ${neetPct === null ? 'md:flex-row items-center' : 'items-stretch'} justify-between shadow-lg`}>
           <div className="flex items-center gap-6">
             <div className="p-4 bg-white/10 rounded-full shadow-inner">
               <Award className="w-12 h-12 opacity-100 text-white" />
@@ -328,7 +331,7 @@ export default function ExamAnalysis() {
               </p>
             </div>
           </div>
-          <div className="mt-6 md:mt-0 flex flex-col sm:flex-row items-stretch gap-3">
+          <div className={`mt-6 flex flex-col items-stretch gap-3 ${neetPct === null ? 'md:mt-0 sm:flex-row' : 'lg:flex-row'}`}>
             <div className="flex items-baseline justify-center gap-2 bg-black/20 px-8 py-4 rounded-2xl shadow-inner backdrop-blur-sm">
               <span className="text-6xl font-bold">{score}</span>
               <span className="text-2xl font-medium opacity-75">/ {totalMarks}</span>
@@ -339,11 +342,29 @@ export default function ExamAnalysis() {
                 <span className="text-4xl font-bold leading-tight">{expectedPctText}</span>
               </div>
             )}
+            {neetPct !== null && (
+              <div className="flex flex-1 flex-col justify-center bg-white/15 px-6 py-3 rounded-2xl text-center lg:text-left">
+                <span className="text-xs font-semibold uppercase tracking-wide opacity-90">Expected NEET percentile</span>
+                <span className="text-4xl font-bold leading-tight">{neetPct >= 100 ? '100' : neetPct.toFixed(2)}</span>
+              </div>
+            )}
+            {neetRank !== null && (
+              <div className="flex flex-1 flex-col justify-center bg-white/15 px-6 py-3 rounded-2xl text-center lg:text-left">
+                <span className="text-xs font-semibold uppercase tracking-wide opacity-90">Expected rank (about)</span>
+                <span className="text-4xl font-bold leading-tight">{neetRank.toLocaleString('en-IN')}</span>
+              </div>
+            )}
           </div>
         </Card>
         {expectedPct !== null && (
           <p className="-mt-3 text-xs text-gray-500 px-1">
             Expected JEE Main percentile: estimated from your score and this paper&apos;s level. Not a rank among ARKE students.
+          </p>
+        )}
+
+        {neetPct !== null && (
+          <p className="-mt-3 text-sm text-gray-600 px-1">
+            Expected NEET percentile and rank are only an estimate, worked out from your score and this paper&apos;s level using the NEET UG 2026 result. This is not your rank among ARKE students.
           </p>
         )}
 

@@ -35,6 +35,20 @@ const systemConfigSchema = new mongoose.Schema({
       5: { type: Number }
     }
   },
+  // Expected NEET percentile and rank: [marks out of 720, percentile] rows,
+  // the g value for each paper level and how many took NEET. Empty = built-in
+  // defaults (server/modules/exams/neet-percentile.js).
+  neetPercentileConfig: {
+    table: { type: [[Number]], default: undefined },
+    gValues: {
+      1: { type: Number },
+      2: { type: Number },
+      3: { type: Number },
+      4: { type: Number },
+      5: { type: Number }
+    },
+    candidates: { type: Number }
+  },
   // One entry per app version: what changed, so the team can retest exactly
   // those points. Shown in the app under "What's new".
   releaseNotes: [{

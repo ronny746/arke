@@ -7,6 +7,7 @@ import { Save, Lock, Smartphone, AlertTriangle, Image as ImageIcon, Plus, Trash2
 import { toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import JeePercentileSettings from '@/components/admin/JeePercentileSettings';
+import NeetPercentileSettings from '@/components/admin/NeetPercentileSettings';
 
 interface ReleaseNote {
   version: string;
@@ -803,6 +804,7 @@ export default function AdminSettingsPage() {
       </Card>
 
       <JeePercentileSettings />
+      <NeetPercentileSettings />
     </div>
   );
 }

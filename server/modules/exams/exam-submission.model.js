@@ -111,6 +111,16 @@ const examSubmissionSchema = new mongoose.Schema({
   expectedJeeLevel: {
     type: Number,
   },
+  // The same for NEET papers (neet-percentile.js), kept apart from JEE.
+  expectedNeetPercentile: {
+    type: Number,
+  },
+  expectedNeetRank: {
+    type: Number,
+  },
+  expectedNeetLevel: {
+    type: Number,
+  },
   violations: {
     tabSwitches: {
       type: Number,
